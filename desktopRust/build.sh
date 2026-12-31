@@ -31,15 +31,29 @@ for slice in $slices; do
 done
 
 step 'Checking the tools'
-[ "$(uname -sm)" = 'Darwin arm64' ] || fail 'this runs on a Mac with Apple Silicon'
+host_os=$(uname -s)
+host_arch=$(uname -m)
+case "$host_os $host_arch" in
+  'Darwin arm64' | 'Linux x86_64') ;;
+  *) fail "unsupported host: $host_os $host_arch (expected Darwin arm64 or Linux x86_64)" ;;
+esac
+if [ "$host_os" = Linux ] && { wanted macos-arm64 || wanted macos-x64; }; then
+  fail 'macOS slices can only be built on a Mac with Apple Silicon'
+fi
 cd "$root/desktopRust"
 [ ! -f toolchain.local.sh ] || . ./toolchain.local.sh
 export PATH="$HOME/.cargo/bin:$PATH"
 command -v cargo >/dev/null || fail 'cargo is missing: install Rust from https://rustup.rs'
-xcrun --find clang >/dev/null 2>&1 || fail 'clang is missing: xcode-select --install'
-jdk=${JAVA_HOME:-$(/usr/libexec/java_home -v 21 2>/dev/null || true)}
+if [ "$host_os" = Darwin ]; then
+  xcrun --find clang >/dev/null 2>&1 || fail 'clang is missing: xcode-select --install'
+  jdk=${JAVA_HOME:-$(/usr/libexec/java_home -v 21 2>/dev/null || true)}
+  ! wanted linux-x64 || command -v mksquashfs >/dev/null || fail 'mksquashfs is missing: brew install squashfs'
+else
+  command -v clang >/dev/null 2>&1 || fail 'clang is missing: sudo apt-get install clang'
+  jdk=${JAVA_HOME:-$(dirname "$(dirname "$(readlink -f "$(command -v javac)")")" 2>/dev/null || true)}
+  ! wanted linux-x64 || command -v mksquashfs >/dev/null || fail 'mksquashfs is missing: sudo apt-get install squashfs-tools'
+fi
 case $("$jdk/bin/jlink" --version 2>/dev/null) in 21 | 21.*) ;; *) fail 'JAVA_HOME has to name a full JDK 21' ;; esac
-! wanted linux-x64 || command -v mksquashfs >/dev/null || fail 'mksquashfs is missing: brew install squashfs'
 version=$("$packaging/version.sh")
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "version-name in gradle/libs.versions.toml is '$version'"
 
@@ -50,17 +64,29 @@ mkdir -p "$tools" "$dist"
 rm -rf -- "$tools"/work.*
 work=$(mktemp -d "$tools/work.XXXXXX")
 disk=$work/disk
-trap '[ ! -d "$disk" ] || hdiutil detach -quiet -force "$disk" || true; rm -rf -- "$work"' EXIT
+if [ "$host_os" = Darwin ]; then
+  trap '[ ! -d "$disk" ] || hdiutil detach -quiet -force "$disk" || true; rm -rf -- "$work"' EXIT
+else
+  trap 'rm -rf -- "$work"' EXIT
+fi
 export SIMPMUSIC_STAGE=$tools/stage
 rm -rf -- "$SIMPMUSIC_STAGE"
 
-sum_of() { shasum -a 256 "$1" | cut -d' ' -f1; }
+sum_of() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | cut -d' ' -f1
+  else
+    shasum -a 256 "$1" | cut -d' ' -f1
+  fi
+}
 
-# fetch URL SHA256 OUT: what is there already stays, as long as it is that file.
+# fetch URL SHA256 OUT: what is there already stays, as long as it is that file (empty SHA256 skips hash check).
 fetch() {
-  [ ! -f "$3" ] || [ "$(sum_of "$3")" != "$2" ] || return 0
+  if [ -f "$3" ]; then
+    [ -z "$2" ] || [ "$(sum_of "$3")" = "$2" ] && return 0
+  fi
   curl -fL --retry 3 --progress-bar -o "$work/fetched" "$1" || fail "could not fetch $1"
-  [ "$(sum_of "$work/fetched")" = "$2" ] || fail "$1 is not the file it was"
+  [ -z "$2" ] || [ "$(sum_of "$work/fetched")" = "$2" ] || fail "$1 is not the file it was"
   mv "$work/fetched" "$3"
 }
 
@@ -85,7 +111,10 @@ jmods() {
   [ ! -d "$jmods" ] || return 0
   mkdir "$work/jdk"
   fetch "https://aka.ms/download-jdk/microsoft-jdk-$version-$file" "$sum" "$work/jdk.archive"
-  tar -xf "$work/jdk.archive" -C "$work/jdk" --include '*/jmods/*' || fail "the JDK for $1 could not be unpacked"
+  case $file in
+    *.zip) unzip -q "$work/jdk.archive" '*/jmods/*' -d "$work/jdk" || fail "the JDK for $1 could not be unpacked" ;;
+    *) tar -xf "$work/jdk.archive" -C "$work/jdk" || fail "the JDK for $1 could not be unpacked" ;;
+  esac
   mv "$(find "$work/jdk" -type d -name jmods)" "$jmods"
   rm -rf -- "$work/jdk" "$work/jdk.archive"
 }
@@ -103,7 +132,8 @@ sysroot=$tools/ubuntu-22.04-$(sum_of "$packaging/cross/ubuntu-22.04.txt" | cut -
 sdk_version=10.0.26100 crt_version=14.44.17.14
 sdk=$tools/windows-sdk-$sdk_version-$crt_version bin=$tools/bin
 rust=$(rustc --print sysroot)
-lld=$rust/lib/rustlib/aarch64-apple-darwin/bin
+host_triple=$(rustc -vV | sed -n 's/^host: //p')
+lld=$rust/lib/rustlib/$host_triple/bin
 mkdir -p "$bin"
 tool() { { echo '#!/bin/sh'; cat; } > "$bin/$1" && chmod +x "$bin/$1"; }
 
@@ -127,13 +157,17 @@ prepare_linux() {
   local clang="--target=x86_64-linux-gnu --sysroot='$sysroot' --gcc-toolchain='$sysroot/usr' -fuse-ld='$lld/gcc-ld/ld.lld' -Wno-unused-command-line-argument"
   tool linux-cc <<< "exec clang $clang \"\$@\""
   tool linux-c++ <<< "exec clang++ $clang \"\$@\""
-  # The Mac's ar makes an index of its own kind of object files alone, and lld reads an archive that has none.
-  tool linux-ar <<'AR'
+  if [ "$host_os" = Darwin ]; then
+    # The Mac's ar makes an index of its own kind of object files alone, and lld reads an archive that has none.
+    tool linux-ar <<'AR'
 operation=$1
 shift
 case $operation in s | sD) exit 0 ;; esac
 exec /usr/bin/ar "$(printf %s "$operation" | tr -d sD)S" "$@"
 AR
+  else
+    tool linux-ar <<< 'exec ar "$@"'
+  fi
   tool linux-pkg-config <<'PKG_CONFIG'
 for word; do
   case $word in
@@ -292,15 +326,27 @@ fi
 machines=$(printf '%s\n' $slices | sed -n 's/^windows-x64$/windows.amd64/p; s/^macos-x64$/mac.amd64/p; s/^macos-arm64$/mac.aarch64/p')
 if [ -n "$machines" ]; then
   step 'Packing and signing with Conveyor'
-  fetch https://downloads.hydraulic.dev/conveyor/conveyor-22.0-mac-aarch64.zip 6985cbc1fc5f69fd4cc3a48816f3812eece1e62a83351595217e9cc7ab71291d "$tools/conveyor-22.0.zip"
-  if [ ! -d "$tools/conveyor-22.0" ]; then
-    ditto -xk "$tools/conveyor-22.0.zip" "$work/conveyor" || fail 'Conveyor could not be unpacked'
-    mv "$work/conveyor" "$tools/conveyor-22.0"
+  if [ "$host_os" = Darwin ]; then
+    fetch https://downloads.hydraulic.dev/conveyor/conveyor-22.0-mac-aarch64.zip 6985cbc1fc5f69fd4cc3a48816f3812eece1e62a83351595217e9cc7ab71291d "$tools/conveyor-22.0.zip"
+    if [ ! -d "$tools/conveyor-22.0" ]; then
+      ditto -xk "$tools/conveyor-22.0.zip" "$work/conveyor" || fail 'Conveyor could not be unpacked'
+      mv "$work/conveyor" "$tools/conveyor-22.0"
+    fi
+    conveyor_bin="$tools/conveyor-22.0/Conveyor.app/Contents/MacOS/conveyor"
+  else
+    fetch https://downloads.hydraulic.dev/conveyor/conveyor-22.0-linux-amd64.tar.gz "" "$tools/conveyor-22.0-linux-amd64.tar.gz"
+    if [ ! -d "$tools/conveyor-22.0" ]; then
+      mkdir -p "$work/conveyor"
+      tar -xf "$tools/conveyor-22.0-linux-amd64.tar.gz" -C "$work/conveyor" || fail 'Conveyor could not be unpacked'
+      mv "$work/conveyor" "$tools/conveyor-22.0"
+    fi
+    conveyor_bin=$(find "$tools/conveyor-22.0" -type f -name conveyor -perm -111 | head -n 1)
+    [ -n "$conveyor_bin" ] || fail 'Conveyor binary not found after unpacking'
   fi
   # In a home of its own: it leaves nothing in this one and takes no key from it. Free for open source projects.
   conveyor() {
     HOME=$work JAVA_TOOL_OPTIONS="-Duser.home=$work" CONVEYOR_AGREE_TO_LICENSE=1 CONVEYOR_SIGNING_KEY=$signing_key \
-      "$tools/conveyor-22.0/Conveyor.app/Contents/MacOS/conveyor" "$@"
+      "$conveyor_bin" "$@"
   }
   if [ -n "$signing_key" ]; then
     key='app.signing-key = ${env.CONVEYOR_SIGNING_KEY}'

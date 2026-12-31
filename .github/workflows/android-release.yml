@@ -233,7 +233,7 @@ jobs:
     permissions:
       contents: read
     # As build-ios-release: what macOS draws around a window goes by the SDK the app was linked with.
-    runs-on: xcode-27
+    runs-on: ubuntu-latest
     timeout-minutes: 240
     defaults:
       run:
@@ -250,11 +250,6 @@ jobs:
           distribution: "microsoft"
           cache: 'gradle'
 
-      - name: Select Xcode
-        run: |
-          sudo xcode-select -s /Applications/Xcode_27.2.app
-          xcodebuild -version
-
       # The version is the one desktopRust/rust-toolchain.toml names. mksquashfs makes the AppImage.
       - name: Install Rust and squashfs
         run: |
@@ -262,7 +257,7 @@ jobs:
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
           export PATH="$HOME/.cargo/bin:$PATH"
           (cd desktopRust && rustup toolchain install)
-          command -v mksquashfs >/dev/null || brew install squashfs
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends clang lld squashfs-tools unzip zip libasound2-dev
 
       - name: Update build product flavor
         run: |
@@ -306,7 +301,7 @@ jobs:
             desktopRust/target/packaging/debs
             desktopRust/target/packaging/jmods-*
             desktopRust/target/packaging/appimage-runtime
-            desktopRust/target/packaging/conveyor-*.zip
+            desktopRust/target/packaging/conveyor-*
           key: desktop-rust-${{ hashFiles('desktopRust/Cargo.lock', 'desktopRust/build.sh', 'desktopRust/packaging/cross/ubuntu-22.04.txt') }}
           restore-keys: desktop-rust-
 
