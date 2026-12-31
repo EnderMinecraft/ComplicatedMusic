@@ -257,7 +257,7 @@ impl Fullscreen {
                         view.stage_mode = !view.stage_mode;
                         cx.notify();
                     });
-                })
+                }) as crate::components::Act
             }),
             close: Rc::new(move |_, cx| {
                 lyrics.update(cx, |lyrics, cx| lyrics.set_full_window(false, cx));
