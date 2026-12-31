@@ -118,6 +118,7 @@ import com.maxrave.simpmusic.ui.component.lyrics.toShareLyricsLines
 import com.maxrave.simpmusic.ui.icon.Close
 import com.maxrave.simpmusic.ui.icon.Info
 import com.maxrave.simpmusic.ui.icon.MoreVert
+import com.maxrave.simpmusic.ui.icon.OpenInFull
 import com.maxrave.simpmusic.ui.icon.PictureInPictureAlt
 import com.maxrave.simpmusic.ui.icon.QueueMusic
 import com.maxrave.simpmusic.ui.icon.Share
@@ -274,6 +275,7 @@ fun FullscreenLyricsContent(
     val screenInfo = getScreenSizeInfo()
     val isDesktop = getPlatform() == Platform.Desktop
     val isLandscape = isDesktop && screenInfo.wDP > screenInfo.hDP
+    var useWindowsStageMode by rememberSaveable { mutableStateOf(false) }
     // Glass source for the Desktop chrome. Each layout marks its own background with it, and the
     // pills are always drawn as siblings of that background — nesting them inside the source is
     // the render-feedback loop that crashes the RuntimeShader.
@@ -294,7 +296,18 @@ fun FullscreenLyricsContent(
                     showControlButtons = true
                 },
     ) {
-        if (isLandscape) {
+        if (isLandscape && useWindowsStageMode) {
+            FullscreenWindowsStage(
+                sharedViewModel = sharedViewModel,
+                color = color,
+                state = state,
+                actions = actions,
+                backdrop = backdrop,
+                onSwitchMode = { useWindowsStageMode = false },
+                onShowMoreSheet = { showNowPlayingSheet = true },
+                onDismiss = onDismiss,
+            )
+        } else if (isLandscape) {
             FullscreenLyricsLandscape(
                 sharedViewModel = sharedViewModel,
                 color = color,
@@ -308,6 +321,7 @@ fun FullscreenLyricsContent(
                     sharedViewModel = sharedViewModel,
                     backdrop = backdrop,
                     onDismiss = onDismiss,
+                    onSwitchMode = { useWindowsStageMode = true },
                     modifier = Modifier.align(Alignment.TopCenter),
                 )
             }
@@ -1023,6 +1037,7 @@ private fun FullscreenLyricsDesktopChrome(
     sharedViewModel: SharedViewModel,
     backdrop: PlatformBackdrop,
     onDismiss: () -> Unit,
+    onSwitchMode: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val controllerState by sharedViewModel.controllerState.collectAsStateWithLifecycle()
@@ -1074,6 +1089,15 @@ private fun FullscreenLyricsDesktopChrome(
                     contentDescription = "Mini Player",
                     tint = Color.White,
                 )
+            }
+            if (onSwitchMode != null) {
+                IconButton(onClick = onSwitchMode) {
+                    Icon(
+                        imageVector = SimpIcons.OpenInFull,
+                        contentDescription = "Stage fullscreen mode",
+                        tint = Color.White,
+                    )
+                }
             }
         }
         Spacer(modifier = Modifier.weight(1f))
