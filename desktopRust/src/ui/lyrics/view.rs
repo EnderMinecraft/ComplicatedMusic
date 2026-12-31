@@ -48,7 +48,7 @@ use gpui_kit::{
     prelude::*,
     *,
 };
-use std::{rc::Rc, time::Duration};
+use std::{rc::Rc, time::{Duration, Instant}};
 
 pub struct Fullscreen {
     player: Entity<NowPlaying>,
@@ -67,6 +67,7 @@ pub struct Fullscreen {
     offset_open: bool,
     stage_mode: bool,
     stage_tab: StageTab,
+    stage_clock: Instant,
     /// The volume to come back to from silence.
     level: f32,
     _changes: [Subscription; 2],
@@ -100,6 +101,7 @@ impl Fullscreen {
             offset_open: false,
             stage_mode: false,
             stage_tab: StageTab::Lyrics,
+            stage_clock: Instant::now(),
             level: 1.,
         }
     }
@@ -326,6 +328,18 @@ impl Render for Fullscreen {
             .cached(whole())
             .into_any_element();
         let page = if self.stage_mode {
+            let crossfading = self.player.read(cx).player.is_crossfading;
+            let crossfade_progress = transition(
+                "stage-crossfade",
+                f32::from(crossfading),
+                tween(650, fast_out_slow_in),
+                window,
+                cx,
+            );
+            let time_s = self.stage_clock.elapsed().as_secs_f32();
+            if crossfading || crossfade_progress > 0.005 {
+                window.request_animation_frame();
+            }
             let artwork = session::artwork(cx);
             Artwork::begin(&artwork, window, cx);
             player::read_palette(&self.player, window, cx);
@@ -340,9 +354,11 @@ impl Render for Fullscreen {
             let song = StageLayout::song(
                 window.viewport_size(),
                 cover,
-                now.player.is_crossfading,
+                crossfading,
+                crossfade_progress,
+                time_s,
                 crossfade_covers,
-                now.player.is_crossfading.then(|| t!(crossfading).into()),
+                Some(t!(crossfading).into()),
                 now.player.title.clone().into(),
                 now.player.artists.join(", ").into(),
             );
