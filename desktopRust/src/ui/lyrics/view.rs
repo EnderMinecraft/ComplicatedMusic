@@ -252,12 +252,12 @@ impl Fullscreen {
             volume,
             stage_mode: self.stage_mode,
             switch_layout: (!self.embedded).then(|| {
-                Rc::new(move |_, cx| {
+                Rc::new(move |_: &mut Window, cx: &mut App| {
                     let _ = this.update(cx, |view, cx| {
                         view.stage_mode = !view.stage_mode;
                         cx.notify();
                     });
-                }) as crate::components::Act
+                })
             }),
             close: Rc::new(move |_, cx| {
                 lyrics.update(cx, |lyrics, cx| lyrics.set_full_window(false, cx));
