@@ -1,4 +1,4 @@
-name: Build Desktop packages (AppImage, Windows)
+name: Build Desktop package (Windows)
 
 # The Desktop app in Rust for every push to dev. Same steps as build-desktop-release in android-release.yml, which
 # builds main.
@@ -21,7 +21,7 @@ permissions:
 
 jobs:
   build-desktop-packages:
-    name: Build desktop packages (AppImage + Windows installer)
+    name: Build desktop package (Windows installer)
     permissions:
       contents: read
     # As ios-ipa.yml: what macOS draws around a window goes by the SDK the app was linked with.
@@ -42,14 +42,14 @@ jobs:
           distribution: "microsoft"
           cache: 'gradle'
 
-      # The version is the one desktopRust/rust-toolchain.toml names. mksquashfs makes the AppImage.
-      - name: Install Rust and squashfs
+      # The version is the one desktopRust/rust-toolchain.toml names.
+      - name: Install Rust and build tools
         run: |
           command -v rustup >/dev/null || curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
           export PATH="$HOME/.cargo/bin:$PATH"
           (cd desktopRust && rustup toolchain install)
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends clang lld squashfs-tools unzip zip libasound2-dev
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends clang lld unzip zip libasound2-dev
 
       - name: Update build product flavor
         run: |
@@ -90,12 +90,21 @@ jobs:
             ~/.cargo/git
             desktopRust/target/packaging/windows-sdk-*
             desktopRust/target/packaging/xwin
-            desktopRust/target/packaging/debs
             desktopRust/target/packaging/jmods-*
-            desktopRust/target/packaging/appimage-runtime
             desktopRust/target/packaging/conveyor-*
           key: desktop-rust-${{ hashFiles('desktopRust/Cargo.lock', 'desktopRust/build.sh', 'desktopRust/packaging/cross/ubuntu-22.04.txt') }}
           restore-keys: desktop-rust-
+
+      - name: Cache Rust compiled artifacts
+        uses: actions/cache@v4
+        with:
+          path: |
+            desktopRust/target/x86_64-pc-windows-msvc
+            desktopRust/target/mcp/x86_64-pc-windows-msvc
+          key: desktop-rust-win-${{ hashFiles('desktopRust/Cargo.lock', 'desktopRust/mcp/Cargo.lock', 'desktopRust/rust-toolchain.toml') }}-${{ github.sha }}
+          restore-keys: |
+            desktop-rust-win-${{ hashFiles('desktopRust/Cargo.lock', 'desktopRust/mcp/Cargo.lock', 'desktopRust/rust-toolchain.toml') }}-
+            desktop-rust-win-
 
       - name: Build the packages
         env:
@@ -103,14 +112,7 @@ jobs:
         run: |
           # Without it the script signs with a key made for this build, and Windows would not update what people have.
           [ -n "$CONVEYOR_SIGNING_KEY" ] || { echo "::error::CONVEYOR_SIGNING_KEY is not set"; exit 1; }
-          desktopRust/build.sh windows-x64 linux-x64
-
-      - name: Upload AppImage
-        uses: actions/upload-artifact@v4
-        with:
-          name: desktop-appimage
-          path: desktopRust/dist/SimpMusic-x86_64.AppImage
-          if-no-files-found: error
+          desktopRust/build.sh windows-x64
 
       - name: Upload Windows offline installer
         uses: actions/upload-artifact@v4
