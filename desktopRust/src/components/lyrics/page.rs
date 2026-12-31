@@ -285,9 +285,22 @@ impl StageLayout {
             let pulse = 1.0 + 0.025 * (time_s * 1.8).sin() * p;
             let out_scale = (0.94 + 0.06 * pulse).min(1.04);
             let in_scale = if crossfading {
-                0.86 + 0.14 * p * pulse
+                0.84 + 0.16 * p * pulse
             } else {
                 // Scaling the second cover smoothly back to its original single-cover size.
+                1.0
+            };
+            // Fly-in offsets (diagonal glide to suggest an angled entrance without Div rotate),
+            // opacity ramp, and Gaussian blur sharpening as covers settle.
+            let out_dx = -16. * (1. - p);
+            let in_dx = if crossfading { 64. * (1. - p) } else { 0. };
+            let in_dy = if crossfading { -14. * (1. - p) } else { 0. } - sway * 5. * p;
+            let out_dy = if crossfading { 0. } else { 10. * (1. - p) } + sway * 5. * p;
+            let out_blur = 10. * (1. - p);
+            let in_blur = if crossfading { 14. * (1. - p) } else { 0. };
+            let in_opacity = if crossfading {
+                (p * 1.15).clamp(0., 1.)
+            } else {
                 1.0
             };
 
@@ -297,12 +310,16 @@ impl StageLayout {
                 .relative()
                 .flex_shrink_0()
                 .layer_opacity(p)
-                .children(BOKEH_DOTS.iter().map(|&(xf, yf, r, a, dx, dy, spd, bspd, ph)| {
-                    let cx = (xf + (time_s * spd + ph).sin() * dx) * bridge_w;
-                    let cy = (yf + (time_s * spd * 0.8 + ph * 1.3).cos() * dy) * bridge_h;
-                    let twinkle = 0.25 + 0.75 * (0.5 + 0.5 * (time_s * bspd + ph * 2.0).sin());
-                    let rr = r * (0.75 + 0.35 * twinkle);
-                    let alpha = (a * twinkle * p).clamp(0., 1.);
+                .children(BOKEH_DOTS.iter().map(|&(xf, yf, r, a, _dx, dy, spd, bspd, ph)| {
+                    // Stream continuously left -> right from outgoing cover into incoming cover.
+                    let travel = (xf + time_s * spd * 0.55).rem_euclid(1.0);
+                    let cx = travel * bridge_w;
+                    let cy = (yf + (time_s * spd * 0.9 + ph * 1.3).sin() * dy) * bridge_h;
+                    // Smooth fade-in leaving the first cover and fade-out entering the second cover.
+                    let edge = (travel * (1.0 - travel) * 4.0).clamp(0., 1.);
+                    let twinkle = 0.3 + 0.7 * (0.5 + 0.5 * (time_s * bspd + ph * 2.0).sin());
+                    let rr = r * (0.7 + 0.4 * twinkle);
+                    let alpha = (a * twinkle * edge * p).clamp(0., 1.);
                     div()
                         .absolute()
                         .left(px(cx - rr))
@@ -340,7 +357,8 @@ impl StageLayout {
                         .border_1()
                         .border_color(white().opacity(0.14))
                         .layer_scale(out_scale)
-                        .layer_translate(point(px(0.), px(sway * 6. * p)))
+                        .layer_translate(point(px(out_dx), px(out_dy)))
+                        .when(out_blur > 0.2, |el| el.blur(px(out_blur)))
                         .child(outgoing.paint("stage-crossfade-out", ARTWORK_RADIUS)),
                 );
 
@@ -352,8 +370,10 @@ impl StageLayout {
                 .overflow_hidden()
                 .border_1()
                 .border_color(white().opacity(0.14))
+                .layer_opacity(in_opacity)
                 .layer_scale(in_scale)
-                .layer_translate(point(px(0.), px(-sway * 6. * p)))
+                .layer_translate(point(px(in_dx), px(in_dy)))
+                .when(in_blur > 0.2, |el| el.blur(px(in_blur)))
                 .child(incoming.paint("stage-crossfade-in", ARTWORK_RADIUS));
 
             div()

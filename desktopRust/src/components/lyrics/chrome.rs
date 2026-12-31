@@ -126,17 +126,20 @@ impl RenderOnce for PageChrome {
                     })),
             )
             // A level fills from the left whichever way the app reads.
-            .child(
-                pill(&theme)
-                    .pr(px(16.))
-                    .child(button(
-                        "fullscreen-lyrics-mute",
-                        symbol,
-                        label.into(),
-                        self.mute,
-                    ))
-                    .child(slider),
-            )
+            // Hidden in stage mode because the main bottom PlayerBar already exposes volume.
+            .when(!self.stage_mode, |row| {
+                row.child(
+                    pill(&theme)
+                        .pr(px(16.))
+                        .child(button(
+                            "fullscreen-lyrics-mute",
+                            symbol,
+                            label.into(),
+                            self.mute,
+                        ))
+                        .child(slider),
+                )
+            })
     }
 }
 
