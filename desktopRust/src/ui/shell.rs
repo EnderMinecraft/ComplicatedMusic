@@ -797,7 +797,11 @@ impl Render for Shell {
                     }))
                     .child(page),
             )
-            .child(self.player.clone().cached(player.clone()))
+            .when(
+                !(player::fullscreen_lyrics(cx).read(cx).stands()
+                    && player::fullscreen_lyrics(cx).read(cx).stage_mode()),
+                |shell| shell.child(self.player.clone().cached(player.clone())),
+            )
             .child(self.player.read(cx).line.over({
                 let toast = self.toast.clone();
                 let pet = self.pet.clone();
@@ -903,6 +907,11 @@ impl Render for Shell {
                     ),
             )
             .child(player::fullscreen_lyrics(cx))
+            .when(
+                player::fullscreen_lyrics(cx).read(cx).stands()
+                    && player::fullscreen_lyrics(cx).read(cx).stage_mode(),
+                |shell| shell.child(self.player.clone().cached(player.clone())),
+            )
             .children(player::sheets(cx))
             .child(agent::sheet(cx))
             .child(self.menus.clone().cached(player.clone()))

@@ -55,6 +55,8 @@ fn pill(theme: &Theme) -> Div {
 #[derive(IntoElement)]
 pub struct PageChrome {
     pub volume: f32,
+    pub stage_mode: bool,
+    pub switch_layout: Option<Act>,
     pub close: Act,
     pub mini_player: Act,
     pub mute: Act,
@@ -108,7 +110,20 @@ impl RenderOnce for PageChrome {
                         Icon::PictureInPictureAlt,
                         "Mini Player".into(),
                         self.mini_player,
-                    )),
+                    ))
+                    .children(self.switch_layout.map(|act| {
+                        let (symbol, label) = if self.stage_mode {
+                            (Icon::Fullscreen, "Classic fullscreen")
+                        } else {
+                            (Icon::OpenInFull, "Stage fullscreen")
+                        };
+                        button(
+                            "fullscreen-lyrics-layout",
+                            symbol,
+                            label.into(),
+                            act,
+                        )
+                    })),
             )
             // A level fills from the left whichever way the app reads.
             .child(

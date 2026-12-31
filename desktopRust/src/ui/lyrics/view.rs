@@ -28,7 +28,7 @@ use crate::{
         lyrics::{
             chrome::{OffsetControl, PageChrome, PromoLine},
             inline::InlineLyric,
-            page::{LyricsMessage, LyricsPageFrame, SongColumn},
+            page::{LyricsMessage, LyricsPageFrame, SongColumn, StageLayout, StageTab},
         },
         tip::TipLayer,
     },
@@ -65,6 +65,8 @@ pub struct Fullscreen {
     controls: (bool, f32),
     shown: bool,
     offset_open: bool,
+    stage_mode: bool,
+    stage_tab: StageTab,
     /// The volume to come back to from silence.
     level: f32,
     _changes: [Subscription; 2],
@@ -96,6 +98,8 @@ impl Fullscreen {
             controls: (true, 0.),
             shown: false,
             offset_open: false,
+            stage_mode: false,
+            stage_tab: StageTab::Lyrics,
             level: 1.,
         }
     }
@@ -238,6 +242,7 @@ impl Fullscreen {
         let volume = self.player.read(cx).player.volume;
         let level = self.level;
         let lyrics = self.lyrics.clone();
+        let this = cx.weak_entity();
         let set = |volume: f32, cx: &App| {
             if let Some(client) = session::client(cx) {
                 client.volume(volume);
@@ -245,6 +250,15 @@ impl Fullscreen {
         };
         PageChrome {
             volume,
+            stage_mode: self.stage_mode,
+            switch_layout: (!self.embedded).then(|| {
+                Rc::new(move |_, cx| {
+                    let _ = this.update(cx, |view, cx| {
+                        view.stage_mode = !view.stage_mode;
+                        cx.notify();
+                    });
+                }) as crate::components::Act
+            }),
             close: Rc::new(move |_, cx| {
                 lyrics.update(cx, |lyrics, cx| lyrics.set_full_window(false, cx));
             }),
@@ -272,6 +286,11 @@ impl Fullscreen {
     /// Nothing under it can be seen.
     pub(crate) fn covers(&self) -> bool {
         self.shown && self.is_up
+    }
+
+    /// Whether the alternate stage layout is active (shell draws the main PlayerBar over it).
+    pub(crate) fn stage_mode(&self) -> bool {
+        self.stage_mode
     }
 }
 
@@ -303,13 +322,146 @@ impl Render for Fullscreen {
         let whole = || div().size_full().style().clone();
         let chrome = self.chrome(cx);
         let body = self.body(window, cx);
-        let page = SongColumn {
-            backdrop: (self.behind.read(cx).backdrop())
-                .cached(whole())
-                .into_any_element(),
-            chrome: chrome.into_any_element(),
-            song: self.song.clone().cached(whole()).into_any_element(),
-            lyrics: body.into_any_element(),
+        let backdrop = (self.behind.read(cx).backdrop())
+            .cached(whole())
+            .into_any_element();
+        let page = if self.stage_mode {
+            let artwork = session::artwork(cx);
+            Artwork::begin(&artwork, window, cx);
+            player::read_palette(&self.player, window, cx);
+            let this = cx.weak_entity();
+            let now = self.player.read(cx);
+            let cover = now
+                .player
+                .artwork_url
+                .clone()
+                .map_or(Picture::None, |url| Picture::Remote(artwork.clone(), url.into()));
+            let crossfade_covers = now.crossfade_covers(&artwork);
+            let song = StageLayout::song(
+                window.viewport_size(),
+                cover,
+                now.player.is_crossfading,
+                crossfade_covers,
+                now.player.is_crossfading.then(|| t!(crossfading).into()),
+                now.player.title.clone().into(),
+                now.player.artists.join(", ").into(),
+            );
+            let right_content = match self.stage_tab {
+                StageTab::Lyrics => body.into_any_element(),
+                StageTab::Queue => {
+                    let current = now.queue.index.max(0) as usize;
+                    let upcoming = if current + 1 < now.tracks.len() {
+                        &now.tracks[current + 1..]
+                    } else {
+                        &[][..]
+                    };
+                    if upcoming.is_empty() {
+                        LyricsMessage(t!(unavailable).into()).into_any_element()
+                    } else {
+                        let rows: Vec<_> = upcoming
+                            .iter()
+                            .enumerate()
+                            .map(|(i, track)| {
+                                let thumb = track
+                                    .thumbnails
+                                    .as_ref()
+                                    .and_then(|list| list.iter().max_by_key(|t| t.width * t.height))
+                                    .map_or(Picture::None, |t| {
+                                        Picture::Remote(artwork.clone(), t.url.clone().into())
+                                    });
+                                let artists = track
+                                    .artists
+                                    .as_ref()
+                                    .map(|list| {
+                                        list.iter()
+                                            .map(|a| a.name.as_str())
+                                            .collect::<Vec<_>>()
+                                            .join(", ")
+                                    })
+                                    .unwrap_or_default();
+                                let row_id = track.row_id;
+                                div()
+                                    .id(("stage-queue-row", i))
+                                    .w_full()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(12.))
+                                    .px(px(10.))
+                                    .py(px(8.))
+                                    .rounded(px(10.))
+                                    .cursor_pointer()
+                                    .hover(|s| s.bg(white().opacity(0.08)))
+                                    .on_click(move |_, _, cx| {
+                                        if let Some(client) = session::client(cx) {
+                                            crate::api::player::play_row(&client, row_id);
+                                        }
+                                    })
+                                    .child(
+                                        div()
+                                            .size(px(44.))
+                                            .rounded(px(8.))
+                                            .overflow_hidden()
+                                            .flex_shrink_0()
+                                            .child(thumb.paint(("stage-queue-art", i), 8.)),
+                                    )
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .min_w_0()
+                                            .flex()
+                                            .flex_col()
+                                            .gap(px(2.))
+                                            .child(
+                                                crate::components::text::Text::new(track.title.clone())
+                                                    .role(theme::typography::Role::BodyMedium)
+                                                    .color(white())
+                                                    .lines(1),
+                                            )
+                                            .child(
+                                                crate::components::text::Text::new(artists)
+                                                    .role(theme::typography::Role::BodySmall)
+                                                    .color(white().opacity(0.65))
+                                                    .lines(1),
+                                            ),
+                                    )
+                            })
+                            .collect();
+                        div()
+                            .id("stage-queue-scroll")
+                            .size_full()
+                            .overflow_y_scroll()
+                            .flex()
+                            .flex_col()
+                            .gap(px(2.))
+                            .children(rows)
+                            .into_any_element()
+                    }
+                }
+            };
+            StageLayout {
+                backdrop,
+                chrome: chrome.into_any_element(),
+                song: song.into_any_element(),
+                queue_tab_label: t!(queue).to_uppercase().into(),
+                lyrics_tab_label: t!(lyrics).to_uppercase().into(),
+                tab: self.stage_tab,
+                on_tab: Rc::new(move |tab, _, cx| {
+                    let _ = this.update(cx, |view, cx| {
+                        view.stage_tab = tab;
+                        cx.notify();
+                    });
+                }),
+                right_content,
+            }
+            .into_any_element()
+        } else {
+            SongColumn {
+                backdrop,
+                chrome: chrome.into_any_element(),
+                song: self.song.clone().cached(whole()).into_any_element(),
+                lyrics: body.into_any_element(),
+            }
+            .into_any_element()
         };
         let layer = div()
             .id("fullscreen-lyrics-page")
