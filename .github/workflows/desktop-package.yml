@@ -1,4 +1,4 @@
-name: Build Desktop packages (AppImage, Windows, macOS)
+name: Build Desktop packages (AppImage, Windows)
 
 # The Desktop app in Rust for every push to dev. Same steps as build-desktop-release in android-release.yml, which
 # builds main.
@@ -21,7 +21,7 @@ permissions:
 
 jobs:
   build-desktop-packages:
-    name: Build desktop packages (AppImage + Windows installer + both dmg)
+    name: Build desktop packages (AppImage + Windows installer)
     permissions:
       contents: read
     # As ios-ipa.yml: what macOS draws around a window goes by the SDK the app was linked with.
@@ -47,15 +47,13 @@ jobs:
           sudo xcode-select -s /Applications/Xcode_27.2.app
           xcodebuild -version
 
-      # The version is the one desktopRust/rust-toolchain.toml names. The Intel server is started once before it is
-      # packed, which takes Rosetta. mksquashfs makes the AppImage.
-      - name: Install Rust, Rosetta and squashfs
+      # The version is the one desktopRust/rust-toolchain.toml names. mksquashfs makes the AppImage.
+      - name: Install Rust and squashfs
         run: |
           command -v rustup >/dev/null || curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
           export PATH="$HOME/.cargo/bin:$PATH"
           (cd desktopRust && rustup toolchain install)
-          arch -x86_64 /usr/bin/true 2>/dev/null || sudo softwareupdate --install-rosetta --agree-to-license
           command -v mksquashfs >/dev/null || brew install squashfs
 
       - name: Update build product flavor
@@ -110,7 +108,7 @@ jobs:
         run: |
           # Without it the script signs with a key made for this build, and Windows would not update what people have.
           [ -n "$CONVEYOR_SIGNING_KEY" ] || { echo "::error::CONVEYOR_SIGNING_KEY is not set"; exit 1; }
-          desktopRust/build.sh
+          desktopRust/build.sh windows-x64 linux-x64
 
       - name: Upload AppImage
         uses: actions/upload-artifact@v4
@@ -124,11 +122,4 @@ jobs:
         with:
           name: desktop-windows
           path: desktopRust/dist/SimpMusic-Windows-installer.zip
-          if-no-files-found: error
-
-      - name: Upload Mac .dmg artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: desktop-mac-dmg
-          path: desktopRust/dist/SimpMusic-*-mac-*.dmg
           if-no-files-found: error
