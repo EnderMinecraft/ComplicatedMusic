@@ -24,7 +24,7 @@ use super::{
     dialogs::Panel,
     equalizer,
     frame::{Frame, Page, end_of_page},
-    interface, lyrics, playback,
+    interface, lyrics, playback, qol,
     rows::Rows,
     services,
     sheets::Sheets,
@@ -41,7 +41,7 @@ use crate::{
 use gpui_kit::*;
 
 /// The groups as they are spread over the list: the first item holds everything up to User interface.
-const ITEMS: usize = 14;
+const ITEMS: usize = 15;
 
 pub struct SettingsPage {
     pub(super) frame: Frame,
@@ -147,14 +147,15 @@ impl SettingsPage {
             2 => playback::playback(rows, self, cx).into_any_element(),
             3 => playback::history(rows).into_any_element(),
             4 => lyrics::lyrics(rows, cx).into_any_element(),
-            5 => lyrics::ai(rows, cx).into_any_element(),
-            6 => services::spotify(rows).into_any_element(),
-            7 => services::discord(rows).into_any_element(),
-            8 => services::scrobbling(rows).into_any_element(),
-            9 => services::sponsor_block(rows, cx).into_any_element(),
-            10 => services::backup(rows, cx).into_any_element(),
-            11 => services::about(rows, self.checking).into_any_element(),
-            12 => services::developer(rows).into_any_element(),
+            5 => qol::qol(rows, cx).into_any_element(),
+            6 => lyrics::ai(rows, cx).into_any_element(),
+            7 => services::spotify(rows).into_any_element(),
+            8 => services::discord(rows).into_any_element(),
+            9 => services::scrobbling(rows).into_any_element(),
+            10 => services::sponsor_block(rows, cx).into_any_element(),
+            11 => services::backup(rows, cx).into_any_element(),
+            12 => services::about(rows, self.checking).into_any_element(),
+            13 => services::developer(rows).into_any_element(),
             _ => end_of_page().into_any_element(),
         }
     }

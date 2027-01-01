@@ -35,7 +35,7 @@ use crate::{
     },
     components::{
         effect_controls::{CARD_INSET, EffectCard, EffectSlider, caption},
-        lyrics::page::StageAnimConfig,
+        lyrics::page::{StageAnimConfig, StageAnimPreview},
         setting::{SettingGroup, SettingItem, words},
         text::Text as UiText,
     },
@@ -168,6 +168,8 @@ impl Global for StageAnimOpen {}
 
 fn stage_anim_card(rows: &Rows, cx: &App) -> impl IntoElement + use<> {
     let cfg = StageAnimConfig::current(cx);
+    let previewing = cx.try_global::<StageAnimPreview>().is_some_and(|p| p.0);
+    let live_preview = cfg.live_slider_preview;
     let width = rows.width - CARD_INSET;
     let page = rows.page.clone();
     let refresh = move |cx: &mut App, p: &WeakEntity<super::page::SettingsPage>| {
@@ -179,24 +181,90 @@ fn stage_anim_card(rows: &Rows, cx: &App) -> impl IntoElement + use<> {
                   range: (f32, f32),
                   fmt: fn(f32) -> String,
                   apply: fn(&mut StageAnimConfig, f32)| {
-        let p = page.clone();
-        EffectSlider::new(id, value, range, width, move |v, _, cx| {
+        let p_commit = page.clone();
+        let p_live = page.clone();
+        let s = EffectSlider::new(id, value, range, width, move |v, _, cx| {
             StageAnimConfig::update(cx, |c| apply(c, v));
-            refresh(cx, &p);
+            refresh(cx, &p_commit);
         })
         .label(label)
         .readout(fmt)
-        .left_to_right()
+        .left_to_right();
+        if live_preview {
+            s.on_change(move |v, _, cx| {
+                StageAnimConfig::update_memory(cx, |c| apply(c, v));
+                refresh(cx, &p_live);
+            })
+        } else {
+            s
+        }
     };
     let reset_page = page.clone();
+    let preview_page = page.clone();
+    let subtle_page = page.clone();
+    let dramatic_page = page.clone();
+    let minimal_page = page.clone();
     let scheme = &Theme::current(cx).scheme;
     let reset_bg = scheme.surface_container_highest;
     let reset_ink = scheme.on_surface;
+    let active_bg = scheme.primary_container;
+    let active_ink = scheme.on_primary_container;
 
     EffectCard::new([
-        caption("Saved locally on this PC. Adjusts the alternate Stage fullscreen layout.", cx)
+        caption("Saved locally on this PC. Drag sliders for live preview; saved to disk on release.", cx)
             .into_any_element(),
-        div().h(px(10.)).into_any_element(),
+        div()
+            .pt(px(10.))
+            .pb(px(12.))
+            .flex()
+            .flex_wrap()
+            .gap(px(8.))
+            .child(
+                div()
+                    .id("stage-preset-subtle")
+                    .cursor_pointer()
+                    .px(px(10.))
+                    .py(px(5.))
+                    .rounded(px(8.))
+                    .bg(reset_bg)
+                    .hover(|s| s.opacity(0.85))
+                    .on_click(move |_, _, cx| {
+                        StageAnimConfig::apply_preset(cx, "subtle");
+                        let _ = subtle_page.update(cx, |_, cx| cx.notify());
+                    })
+                    .child(UiText::new("Subtle").role(Role::LabelSmall).color(reset_ink)),
+            )
+            .child(
+                div()
+                    .id("stage-preset-dramatic")
+                    .cursor_pointer()
+                    .px(px(10.))
+                    .py(px(5.))
+                    .rounded(px(8.))
+                    .bg(reset_bg)
+                    .hover(|s| s.opacity(0.85))
+                    .on_click(move |_, _, cx| {
+                        StageAnimConfig::apply_preset(cx, "dramatic");
+                        let _ = dramatic_page.update(cx, |_, cx| cx.notify());
+                    })
+                    .child(UiText::new("Dramatic").role(Role::LabelSmall).color(reset_ink)),
+            )
+            .child(
+                div()
+                    .id("stage-preset-minimal")
+                    .cursor_pointer()
+                    .px(px(10.))
+                    .py(px(5.))
+                    .rounded(px(8.))
+                    .bg(reset_bg)
+                    .hover(|s| s.opacity(0.85))
+                    .on_click(move |_, _, cx| {
+                        StageAnimConfig::apply_preset(cx, "minimal");
+                        let _ = minimal_page.update(cx, |_, cx| cx.notify());
+                    })
+                    .child(UiText::new("Minimal").role(Role::LabelSmall).color(reset_ink)),
+            )
+            .into_any_element(),
         slider(
             "stage-anim-duration",
             "Crossfade duration",
@@ -344,24 +412,76 @@ fn stage_anim_card(rows: &Rows, cx: &App) -> impl IntoElement + use<> {
         div()
             .pt(px(12.))
             .flex()
-            .justify_end()
+            .items_center()
+            .justify_between()
+            .gap(px(8.))
             .child(
                 div()
-                    .id("stage-anim-reset")
+                    .id("stage-anim-preview")
                     .cursor_pointer()
                     .px(px(12.))
                     .py(px(6.))
                     .rounded(px(8.))
-                    .bg(reset_bg)
+                    .bg(if previewing { active_bg } else { reset_bg })
                     .hover(|s| s.opacity(0.85))
                     .on_click(move |_, _, cx| {
-                        StageAnimConfig::reset(cx);
-                        let _ = reset_page.update(cx, |_, cx| cx.notify());
+                        let on = cx.try_global::<StageAnimPreview>().is_some_and(|p| p.0);
+                        cx.set_global(StageAnimPreview(!on));
+                        let _ = preview_page.update(cx, |_, cx| cx.notify());
                     })
                     .child(
-                        UiText::new("Reset defaults")
-                            .role(Role::LabelMedium)
-                            .color(reset_ink),
+                        UiText::new(if previewing {
+                            "Stop preview"
+                        } else {
+                            "Preview crossfade"
+                        })
+                        .role(Role::LabelMedium)
+                        .color(if previewing { active_ink } else { reset_ink }),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(
+                        div()
+                            .id("stage-anim-copy-json")
+                            .cursor_pointer()
+                            .px(px(12.))
+                            .py(px(6.))
+                            .rounded(px(8.))
+                            .bg(reset_bg)
+                            .hover(|s| s.opacity(0.85))
+                            .on_click(move |_, _, cx| {
+                                let json = StageAnimConfig::current(cx).to_json();
+                                cx.write_to_clipboard(ClipboardItem::new_string(json));
+                                session::toast(t!(copied_to_clipboard), cx);
+                            })
+                            .child(
+                                UiText::new("Copy JSON")
+                                    .role(Role::LabelMedium)
+                                    .color(reset_ink),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .id("stage-anim-reset")
+                            .cursor_pointer()
+                            .px(px(12.))
+                            .py(px(6.))
+                            .rounded(px(8.))
+                            .bg(reset_bg)
+                            .hover(|s| s.opacity(0.85))
+                            .on_click(move |_, _, cx| {
+                                StageAnimConfig::reset(cx);
+                                let _ = reset_page.update(cx, |_, cx| cx.notify());
+                            })
+                            .child(
+                                UiText::new("Reset defaults")
+                                    .role(Role::LabelMedium)
+                                    .color(reset_ink),
+                            ),
                     ),
             )
             .into_any_element(),

@@ -1,0 +1,170 @@
+/*
+ * SimpMusic - https://github.com/maxrave-dev/SimpMusic
+ * Copyright (C) 2023-present maxrave-dev and contributors
+ *
+ * Licensed under the GNU General Public License v3.0 with additional terms
+ * under section 7 (see the LICENSE file). In short:
+ * - Do not use this code in closed-source or non-GPL software. Any software
+ *   that includes it and is distributed must be released, with its full
+ *   source code, under the GPL v3.
+ * - Keep this notice intact and show "Based on SimpMusic by maxrave-dev"
+ *   in the app's About or Credits screen.
+ * - Give modified versions a different name, application ID and icon, and do
+ *   not use the SimpMusic name or logo.
+ * - Do not use this code to train, fine-tune or evaluate AI models.
+ *
+ * Violations will be reported, including DMCA takedown notices to the
+ * hosting service or app store.
+ */
+
+//! Quality-of-life toggles for the Stage fullscreen layout and animation tuning.
+//! All values are stored locally in `stage_anim.json` without backend changes.
+
+use super::rows::Rows;
+use crate::components::{
+    lyrics::page::StageAnimConfig,
+    setting::{SettingGroup, SettingItem},
+};
+use gpui_kit::*;
+
+fn toggle(
+    rows: &Rows,
+    id: &'static str,
+    title: &'static str,
+    subtitle: &'static str,
+    value: bool,
+    apply: fn(&mut StageAnimConfig, bool),
+) -> SettingItem {
+    let page = rows.page.clone();
+    SettingItem::new(id, title, subtitle)
+        .small_subtitle()
+        .switch(value, move |on, _, cx| {
+            StageAnimConfig::update(cx, |c| apply(c, on));
+            let _ = page.update(cx, |_, cx| cx.notify());
+        })
+}
+
+pub fn qol(rows: &Rows, cx: &App) -> SettingGroup {
+    let cfg = StageAnimConfig::current(cx);
+    rows.group("QoL")
+        .row(toggle(
+            rows,
+            "qol-remember-stage",
+            "Remember Stage mode & tab",
+            "Restore your last Stage layout mode and Queue/Lyrics tab across restarts",
+            cfg.remember_stage,
+            |c, v| c.remember_stage = v,
+        ))
+        .row(toggle(
+            rows,
+            "qol-auto-hide-chrome",
+            "Auto-hide top chrome",
+            "Fade out the top-left fullscreen pill after 3 seconds of mouse inactivity",
+            cfg.auto_hide_chrome,
+            |c, v| c.auto_hide_chrome = v,
+        ))
+        .row(toggle(
+            rows,
+            "qol-responsive-layout",
+            "Responsive Stage sizing",
+            "Scale covers and title gap down on narrow or short windows to clear the bottom bar",
+            cfg.responsive_layout,
+            |c, v| c.responsive_layout = v,
+        ))
+        .row(toggle(
+            rows,
+            "qol-queue-meta",
+            "Queue count & track durations",
+            "Show remaining track count header and right-aligned durations in Stage Queue",
+            cfg.queue_meta,
+            |c, v| c.queue_meta = v,
+        ))
+        .row(toggle(
+            rows,
+            "qol-queue-search",
+            "Queue search & jump to playing",
+            "Show the search filter bar and Jump to playing button in Stage Queue",
+            cfg.queue_search,
+            |c, v| c.queue_search = v,
+        ))
+        .row(toggle(
+            rows,
+            "qol-autoplay-toggle",
+            "Autoplay toggle in Queue",
+            "Show the Infinity autoplay toggle at the bottom of Stage Queue",
+            cfg.autoplay_toggle,
+            |c, v| c.autoplay_toggle = v,
+        ))
+        .row(toggle(
+            rows,
+            "qol-cover-double-click",
+            "Double-click cover to play/pause",
+            "Toggle playback when double-clicking the main cover in Stage mode",
+            cfg.cover_double_click,
+            |c, v| c.cover_double_click = v,
+        ))
+        .row(toggle(
+            rows,
+            "qol-copy-meta",
+            "Click title or artist to copy",
+            "Copy the song title or artist name to the clipboard on click",
+            cfg.copy_title_artist,
+            |c, v| c.copy_title_artist = v,
+        ))
+        .row(toggle(
+            rows,
+            "qol-up-next-peek",
+            "Up next mini peek pill",
+            "Show the next queued track below the artist name when not crossfading",
+            cfg.up_next_peek,
+            |c, v| c.up_next_peek = v,
+        ))
+        .row(toggle(
+            rows,
+            "qol-cover-hover-actions",
+            "Hover quick actions on cover",
+            "Reveal frosted Like and Play/Pause buttons when hovering the Stage cover",
+            cfg.cover_hover_actions,
+            |c, v| c.cover_hover_actions = v,
+        ))
+        .row(toggle(
+            rows,
+            "qol-keyboard-shortcuts",
+            "Stage keyboard shortcuts",
+            "Press Q/L for Queue or Lyrics tabs and S to toggle Stage mode",
+            cfg.keyboard_shortcuts,
+            |c, v| c.keyboard_shortcuts = v,
+        ))
+        .row(toggle(
+            rows,
+            "qol-color-particles",
+            "Color-matched crossfade particles",
+            "Tint bokeh particles toward the active album palette as they stream right",
+            cfg.color_particles,
+            |c, v| c.color_particles = v,
+        ))
+        .row(toggle(
+            rows,
+            "qol-ken-burns",
+            "Subtle Ken Burns cover motion",
+            "Gently zoom and drift the idle Stage cover while playing",
+            cfg.ken_burns,
+            |c, v| c.ken_burns = v,
+        ))
+        .row(toggle(
+            rows,
+            "qol-smooth-scroll",
+            "Smooth scrolling",
+            "Use eased momentum scrolling in the Stage Queue list",
+            cfg.smooth_scroll,
+            |c, v| c.smooth_scroll = v,
+        ))
+        .row(toggle(
+            rows,
+            "qol-live-slider-preview",
+            "Live slider drag preview",
+            "Update Stage animation settings in memory while dragging and save on release",
+            cfg.live_slider_preview,
+            |c, v| c.live_slider_preview = v,
+        ))
+}

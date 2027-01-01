@@ -28,10 +28,15 @@ use crate::{
         lyrics::{
             chrome::{OffsetControl, PageChrome, PromoLine},
             inline::InlineLyric,
-            page::{LyricsMessage, LyricsPageFrame, SongColumn, StageAnimConfig, StageLayout, StageTab},
+            page::{
+                LyricsMessage, LyricsPageFrame, SongColumn, StageAnimConfig, StageAnimPreview,
+                StageLayout, StageSongProps, StageTab, UpNextPeek,
+            },
         },
+        text_field::SearchField,
         tip::TipLayer,
     },
+    icons::{Icon, icon},
     t,
     theme::{
         self, Theme,
@@ -68,6 +73,12 @@ pub struct Fullscreen {
     stage_mode: bool,
     stage_tab: StageTab,
     stage_clock: Instant,
+    last_move: Instant,
+    cover_hovered: bool,
+    queue_query: SharedString,
+    queue_scroll: ScrollHandle,
+    queue_scroll_target: Option<f32>,
+    stage_focus: FocusHandle,
     /// The volume to come back to from silence.
     level: f32,
     _changes: [Subscription; 2],
@@ -84,6 +95,18 @@ impl Fullscreen {
         cx: &mut Context<Self>,
     ) -> Self {
         StageAnimConfig::ensure(cx);
+        let cfg = StageAnimConfig::current(cx);
+        let (init_mode, init_tab) = if cfg.remember_stage {
+            let tab = if cfg.saved_stage_tab == "queue" {
+                StageTab::Queue
+            } else {
+                StageTab::Lyrics
+            };
+            (cfg.saved_stage_mode, tab)
+        } else {
+            (false, StageTab::Lyrics)
+        };
+        let now = Instant::now();
         Self {
             _changes: [
                 cx.observe(&player, |view: &mut Self, _, cx| view.changed(cx)),
@@ -100,9 +123,15 @@ impl Fullscreen {
             controls: (true, 0.),
             shown: false,
             offset_open: false,
-            stage_mode: false,
-            stage_tab: StageTab::Lyrics,
-            stage_clock: Instant::now(),
+            stage_mode: init_mode,
+            stage_tab: init_tab,
+            stage_clock: now,
+            last_move: now,
+            cover_hovered: false,
+            queue_query: SharedString::default(),
+            queue_scroll: ScrollHandle::new(),
+            queue_scroll_target: None,
+            stage_focus: cx.focus_handle(),
             level: 1.,
         }
     }
@@ -258,6 +287,10 @@ impl Fullscreen {
                 Rc::new(move |_: &mut Window, cx: &mut App| {
                     let _ = this.update(cx, |view, cx| {
                         view.stage_mode = !view.stage_mode;
+                        let mode = view.stage_mode;
+                        if StageAnimConfig::current(cx).remember_stage {
+                            StageAnimConfig::update(cx, |c| c.saved_stage_mode = mode);
+                        }
                         cx.notify();
                     });
                 }) as crate::components::Act
@@ -330,7 +363,9 @@ impl Render for Fullscreen {
             .into_any_element();
         let page = if self.stage_mode {
             let anim = StageAnimConfig::current(cx);
-            let crossfading = self.player.read(cx).player.is_crossfading;
+            let previewing = cx.try_global::<StageAnimPreview>().is_some_and(|p| p.0);
+            let real_crossfading = self.player.read(cx).player.is_crossfading;
+            let crossfading = real_crossfading || previewing;
             let crossfade_progress = transition(
                 "stage-crossfade",
                 f32::from(crossfading),
@@ -339,13 +374,60 @@ impl Render for Fullscreen {
                 cx,
             );
             let time_s = self.stage_clock.elapsed().as_secs_f32();
-            if crossfading || crossfade_progress > 0.005 {
+            let idle_s = self.last_move.elapsed().as_secs_f32();
+            let chrome_target = if anim.auto_hide_chrome && idle_s > 3.0 && !self.cover_hovered {
+                0.
+            } else {
+                1.
+            };
+            let chrome_opacity = transition(
+                "stage-chrome-alpha",
+                chrome_target,
+                tween(280, fast_out_slow_in),
+                window,
+                cx,
+            );
+            let is_playing = self.player.read(cx).player.is_playing;
+            if crossfading
+                || crossfade_progress > 0.005
+                || (anim.ken_burns && is_playing)
+                || (anim.auto_hide_chrome && idle_s <= 3.5 && chrome_opacity < 0.99)
+                || (anim.auto_hide_chrome && idle_s > 3.0 && chrome_opacity > 0.01)
+            {
                 window.request_animation_frame();
             }
+
+            // Smooth scrolling step for Stage Queue list.
+            if anim.smooth_scroll {
+                if let Some(target_y) = self.queue_scroll_target {
+                    let cur_y = f32::from(self.queue_scroll.offset().y);
+                    let diff = target_y - cur_y;
+                    if diff.abs() < 0.5 {
+                        self.queue_scroll.set_offset(point(px(0.), px(target_y)));
+                        self.queue_scroll_target = None;
+                    } else {
+                        let next_y = cur_y + diff * 0.22;
+                        self.queue_scroll.set_offset(point(px(0.), px(next_y)));
+                        window.request_animation_frame();
+                    }
+                }
+            } else {
+                self.queue_scroll_target = None;
+            }
+
             let artwork = session::artwork(cx);
             Artwork::begin(&artwork, window, cx);
             player::read_palette(&self.player, window, cx);
-            let this = cx.weak_entity();
+            let this_tab = cx.weak_entity();
+            let this_hover = cx.weak_entity();
+            let this_move = cx.weak_entity();
+            let this_key = cx.weak_entity();
+            let this_search = cx.weak_entity();
+            let this_jump = cx.weak_entity();
+            let this_wheel = cx.weak_entity();
+            let player_play = self.player.clone();
+            let player_like = self.player.clone();
+            let player_endless = self.player.clone();
             let now = self.player.read(cx);
             let cover = now
                 .player
@@ -353,33 +435,180 @@ impl Render for Fullscreen {
                 .clone()
                 .map_or(Picture::None, |url| Picture::Remote(artwork.clone(), url.into()));
             let crossfade_covers = now.crossfade_covers(&artwork);
-            let song = StageLayout::song(
-                window.viewport_size(),
+            let particle_tint = now.palette.map(|_| now.crossfade_light());
+            let is_liked = now.player.is_liked;
+            let is_endless = now.queue.is_endless;
+            let current = now.queue.index.max(0) as usize;
+
+            let up_next = now.tracks.get(current + 1).map(|next| {
+                let next_cover = next
+                    .thumbnails
+                    .as_ref()
+                    .and_then(|list| list.iter().max_by_key(|t| t.width * t.height))
+                    .map_or(Picture::None, |t| {
+                        Picture::Remote(artwork.clone(), t.url.clone().into())
+                    });
+                let next_row_id = next.row_id;
+                UpNextPeek {
+                    cover: next_cover,
+                    title: next.title.clone().into(),
+                    on_click: Rc::new(move |_, cx| {
+                        if let Some(client) = session::client(cx) {
+                            crate::api::player::play_row(&client, next_row_id);
+                        }
+                    }),
+                }
+            });
+
+            let song = StageLayout::song(StageSongProps {
+                window: window.viewport_size(),
                 cover,
                 crossfading,
                 crossfade_progress,
                 time_s,
                 crossfade_covers,
-                Some(t!(crossfading).into()),
-                now.player.title.clone().into(),
-                now.player.artists.join(", ").into(),
-                &anim,
-            );
+                crossfade_label: Some(t!(crossfading).into()),
+                title: now.player.title.clone().into(),
+                artist: now.player.artists.join(", ").into(),
+                anim: &anim,
+                particle_tint,
+                is_playing,
+                is_liked,
+                cover_hovered: self.cover_hovered,
+                on_cover_hover: Rc::new(move |hovered, _, cx| {
+                    let _ = this_hover.update(cx, |view, cx| {
+                        if view.cover_hovered != hovered {
+                            view.cover_hovered = hovered;
+                            cx.notify();
+                        }
+                    });
+                }),
+                on_toggle_play: Rc::new(move |_, cx| {
+                    player_play.read(cx).send("play-pause", cx);
+                }),
+                on_toggle_like: Rc::new(move |_, cx| {
+                    player_like.read(cx).send("like", cx);
+                }),
+                on_copy_meta: Rc::new(|text: SharedString, _, cx| {
+                    cx.write_to_clipboard(ClipboardItem::new_string(text.to_string()));
+                    session::toast(t!(copied_to_clipboard), cx);
+                }),
+                up_next,
+            });
+
             let right_content = match self.stage_tab {
                 StageTab::Lyrics => body.into_any_element(),
                 StageTab::Queue => {
-                    let current = now.queue.index.max(0) as usize;
                     let upcoming = if current + 1 < now.tracks.len() {
                         &now.tracks[current + 1..]
                     } else {
                         &[][..]
                     };
-                    if upcoming.is_empty() {
-                        LyricsMessage(t!(unavailable).into()).into_any_element()
+                    let total_upcoming = upcoming.len();
+                    let query = self.queue_query.trim().to_lowercase();
+                    let filtered: Vec<_> = upcoming
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, track)| {
+                            if query.is_empty() {
+                                return true;
+                            }
+                            if track.title.to_lowercase().contains(&query) {
+                                return true;
+                            }
+                            track.artists.as_ref().is_some_and(|list| {
+                                list.iter().any(|a| a.name.to_lowercase().contains(&query))
+                            })
+                        })
+                        .collect();
+
+                    let format_dur = |secs: i32| {
+                        let s = secs.max(0);
+                        format!("{}:{:02}", s / 60, s % 60)
+                    };
+
+                    let header = (anim.queue_meta || anim.queue_search).then(|| {
+                        div()
+                            .w_full()
+                            .flex()
+                            .flex_col()
+                            .gap(px(8.))
+                            .pb(px(8.))
+                            .when(anim.queue_meta, |el| {
+                                el.child(
+                                    div()
+                                        .w_full()
+                                        .flex()
+                                        .items_center()
+                                        .justify_between()
+                                        .px(px(6.))
+                                        .child(
+                                            crate::components::text::Text::new(format!(
+                                                "Up next · {total_upcoming} tracks"
+                                            ))
+                                            .role(theme::typography::Role::LabelMedium)
+                                            .color(white().opacity(0.7)),
+                                        )
+                                        .when(anim.queue_search, |row| {
+                                            row.child(
+                                                div()
+                                                    .id("stage-queue-jump")
+                                                    .cursor_pointer()
+                                                    .px(px(10.))
+                                                    .py(px(4.))
+                                                    .rounded_full()
+                                                    .bg(white().opacity(0.1))
+                                                    .hover(|s| s.bg(white().opacity(0.18)))
+                                                    .on_click(move |_, _, cx| {
+                                                        let _ = this_jump.update(cx, |view, cx| {
+                                                            if StageAnimConfig::current(cx)
+                                                                .smooth_scroll
+                                                            {
+                                                                view.queue_scroll_target = Some(0.);
+                                                            } else {
+                                                                view.queue_scroll
+                                                                    .set_offset(point(px(0.), px(0.)));
+                                                            }
+                                                            cx.notify();
+                                                        });
+                                                    })
+                                                    .child(
+                                                        crate::components::text::Text::new(
+                                                            "Jump to top",
+                                                        )
+                                                        .role(theme::typography::Role::LabelSmall)
+                                                        .color(white().opacity(0.9)),
+                                                    ),
+                                            )
+                                        }),
+                                )
+                            })
+                            .when(anim.queue_search, |el| {
+                                el.child(
+                                    SearchField::new(
+                                        "stage-queue-search",
+                                        self.queue_query.clone(),
+                                        "Search queue...",
+                                    )
+                                    .on_change(move |q, _, cx| {
+                                        let _ = this_search.update(cx, |view, cx| {
+                                            view.queue_query = q;
+                                            cx.notify();
+                                        });
+                                    }),
+                                )
+                            })
+                    });
+
+                    let list_body = if filtered.is_empty() {
+                        div()
+                            .flex_1()
+                            .min_h_0()
+                            .child(LyricsMessage(t!(unavailable).into()))
+                            .into_any_element()
                     } else {
-                        let rows: Vec<_> = upcoming
-                            .iter()
-                            .enumerate()
+                        let rows: Vec<_> = filtered
+                            .into_iter()
                             .map(|(i, track)| {
                                 let thumb = track
                                     .thumbnails
@@ -398,6 +627,10 @@ impl Render for Fullscreen {
                                             .join(", ")
                                     })
                                     .unwrap_or_default();
+                                let dur = track
+                                    .duration
+                                    .clone()
+                                    .or_else(|| track.duration_seconds.map(format_dur));
                                 let row_id = track.row_id;
                                 div()
                                     .id(("stage-queue-row", i))
@@ -443,34 +676,198 @@ impl Render for Fullscreen {
                                                     .lines(1),
                                             ),
                                     )
+                                    .when(anim.queue_meta, |row| {
+                                        row.children(dur.map(|d| {
+                                            div().flex_shrink_0().child(
+                                                crate::components::text::Text::new(d)
+                                                    .role(theme::typography::Role::BodySmall)
+                                                    .color(white().opacity(0.55)),
+                                            )
+                                        }))
+                                    })
                             })
                             .collect();
+                        let smooth = anim.smooth_scroll;
                         div()
                             .id("stage-queue-scroll")
-                            .size_full()
+                            .flex_1()
+                            .min_h_0()
                             .overflow_y_scroll()
+                            .track_scroll(&self.queue_scroll)
+                            .when(smooth, |el| {
+                                el.on_scroll_wheel(move |event, _, cx| {
+                                    let dy = match event.delta {
+                                        ScrollDelta::Pixels(by) => f32::from(by.y),
+                                        ScrollDelta::Lines(by) => by.y * 42.,
+                                    };
+                                    if dy != 0. {
+                                        let _ = this_wheel.update(cx, |view, cx| {
+                                            let cur = view
+                                                .queue_scroll_target
+                                                .unwrap_or_else(|| {
+                                                    f32::from(view.queue_scroll.offset().y)
+                                                });
+                                            view.queue_scroll_target = Some((cur + dy).min(0.));
+                                            cx.notify();
+                                        });
+                                    }
+                                })
+                            })
                             .flex()
                             .flex_col()
                             .gap(px(2.))
                             .children(rows)
                             .into_any_element()
-                    }
+                    };
+
+                    let footer = anim.autoplay_toggle.then(|| {
+                        div()
+                            .w_full()
+                            .pt(px(8.))
+                            .border_t_1()
+                            .border_color(white().opacity(0.1))
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .px(px(6.))
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(8.))
+                                    .child(icon(
+                                        Icon::AllInclusive,
+                                        18.,
+                                        white().opacity(if is_endless { 1. } else { 0.55 }),
+                                    ))
+                                    .child(
+                                        crate::components::text::Text::new("Autoplay")
+                                            .role(theme::typography::Role::LabelMedium)
+                                            .color(white().opacity(if is_endless {
+                                                1.
+                                            } else {
+                                                0.65
+                                            })),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .id("stage-autoplay-toggle")
+                                    .cursor_pointer()
+                                    .px(px(12.))
+                                    .py(px(5.))
+                                    .rounded_full()
+                                    .bg(white().opacity(if is_endless { 0.24 } else { 0.08 }))
+                                    .hover(|s| s.bg(white().opacity(0.28)))
+                                    .on_click(move |_, _, cx| {
+                                        player_endless.update(cx, |np, cx| np.toggle_endless(cx));
+                                    })
+                                    .child(
+                                        crate::components::text::Text::new(if is_endless {
+                                            "On"
+                                        } else {
+                                            "Off"
+                                        })
+                                        .role(theme::typography::Role::LabelSmall)
+                                        .color(white()),
+                                    ),
+                            )
+                    });
+
+                    div()
+                        .size_full()
+                        .flex()
+                        .flex_col()
+                        .children(header)
+                        .child(list_body)
+                        .children(footer)
+                        .into_any_element()
                 }
             };
+
+            let on_mouse_move = anim.auto_hide_chrome.then(|| {
+                Rc::new(move |_: &mut Window, cx: &mut App| {
+                    let _ = this_move.update(cx, |view, cx| {
+                        let was_hidden = view.last_move.elapsed().as_secs_f32() > 3.0;
+                        view.last_move = Instant::now();
+                        if was_hidden {
+                            cx.notify();
+                        }
+                    });
+                }) as Rc<dyn Fn(&mut Window, &mut App)>
+            });
+
+            let on_key_down = anim.keyboard_shortcuts.then(|| {
+                Rc::new(move |event: &KeyDownEvent, _: &mut Window, cx: &mut App| {
+                    if event.keystroke.modifiers.control
+                        || event.keystroke.modifiers.alt
+                        || event.keystroke.modifiers.platform
+                    {
+                        return;
+                    }
+                    match event.keystroke.key.as_str() {
+                        "q" | "Q" => {
+                            let _ = this_key.update(cx, |view, cx| {
+                                view.stage_tab = StageTab::Queue;
+                                if StageAnimConfig::current(cx).remember_stage {
+                                    StageAnimConfig::update(cx, |c| {
+                                        c.saved_stage_tab = "queue".into()
+                                    });
+                                }
+                                cx.notify();
+                            });
+                        }
+                        "l" | "L" => {
+                            let _ = this_key.update(cx, |view, cx| {
+                                view.stage_tab = StageTab::Lyrics;
+                                if StageAnimConfig::current(cx).remember_stage {
+                                    StageAnimConfig::update(cx, |c| {
+                                        c.saved_stage_tab = "lyrics".into()
+                                    });
+                                }
+                                cx.notify();
+                            });
+                        }
+                        "s" | "S" => {
+                            let _ = this_key.update(cx, |view, cx| {
+                                view.stage_mode = !view.stage_mode;
+                                let mode = view.stage_mode;
+                                if StageAnimConfig::current(cx).remember_stage {
+                                    StageAnimConfig::update(cx, |c| c.saved_stage_mode = mode);
+                                }
+                                cx.notify();
+                            });
+                        }
+                        _ => {}
+                    }
+                }) as Rc<dyn Fn(&KeyDownEvent, &mut Window, &mut App)>
+            });
+
             StageLayout {
                 backdrop,
                 chrome: chrome.into_any_element(),
+                chrome_opacity,
                 song: song.into_any_element(),
                 queue_tab_label: t!(queue).to_uppercase().into(),
                 lyrics_tab_label: t!(lyrics).to_uppercase().into(),
                 tab: self.stage_tab,
                 on_tab: Rc::new(move |tab, _, cx| {
-                    let _ = this.update(cx, |view, cx| {
+                    let _ = this_tab.update(cx, |view, cx| {
                         view.stage_tab = tab;
+                        if StageAnimConfig::current(cx).remember_stage {
+                            let name = match tab {
+                                StageTab::Queue => "queue",
+                                StageTab::Lyrics => "lyrics",
+                            };
+                            StageAnimConfig::update(cx, |c| c.saved_stage_tab = name.into());
+                        }
                         cx.notify();
                     });
                 }),
                 right_content,
+                on_mouse_move,
+                on_key_down,
+                focus_handle: Some(self.stage_focus.clone()),
             }
             .into_any_element()
         } else {

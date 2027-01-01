@@ -34,6 +34,7 @@ mod media_quality;
 mod memory;
 mod page;
 mod playback;
+mod qol;
 mod rows;
 mod scrobbling;
 
