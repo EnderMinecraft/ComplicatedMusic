@@ -21,11 +21,16 @@
 //! All values are stored locally in `stage_anim.json` without backend changes.
 
 use super::rows::Rows;
-use crate::components::{
-    lyrics::page::StageAnimConfig,
-    setting::{SettingGroup, SettingItem},
+use crate::{
+    components::{
+        lyrics::page::StageAnimConfig,
+        setting::{SettingGroup, SettingItem},
+        text::Text as UiText,
+    },
+    theme::{Theme, css, typography::Role},
+    ui::session,
 };
-use gpui_kit::*;
+use gpui_kit::{prelude::*, *};
 
 fn toggle(
     rows: &Rows,
@@ -167,4 +172,107 @@ pub fn qol(rows: &Rows, cx: &App) -> SettingGroup {
             cfg.live_slider_preview,
             |c, v| c.live_slider_preview = v,
         ))
+        .row(toggle(
+            rows,
+            "qol-cursor-highlight",
+            "Subtle cursor highlighting",
+            "Show a soft cursor-following glow and smooth hover fade on interactive controls",
+            cfg.cursor_highlight,
+            |c, v| c.cursor_highlight = v,
+        ))
+        .row(toggle(
+            rows,
+            "qol-lyrics-hover-pause",
+            "Hover-to-pause lyrics scroll",
+            "Pause automatic lyrics scrolling while hovering or scrolling, with a Back to current line button",
+            cfg.lyrics_hover_pause,
+            |c, v| c.lyrics_hover_pause = v,
+        ))
+        .row(toggle(
+            rows,
+            "qol-lyrics-smooth-scroll",
+            "Smooth scrolling in Lyrics",
+            "Use eased momentum scrolling on mouse wheel inside the Lyrics view",
+            cfg.lyrics_smooth_scroll,
+            |c, v| c.lyrics_smooth_scroll = v,
+        ))
+        .row({
+            let current_name = cfg.css_theme.clone();
+            let active = if current_name.is_empty() {
+                "Default (none)".to_owned()
+            } else {
+                current_name.clone()
+            };
+            let page_pick = rows.page.clone();
+            let page_reload = rows.page.clone();
+            let scheme = &Theme::current(cx).scheme;
+            let btn_bg = scheme.surface_container_highest;
+            let btn_ink = scheme.on_surface;
+            SettingItem::new(
+                "qol-css-theme",
+                "CSS variable theme",
+                format!("Active: {active} (themes folder: %APPDATA%\SimpMusic\themes)"),
+            )
+            .small_subtitle()
+            .on_click(rows.asks(move |_| {
+                let mut opts: Vec<(SharedString, SharedString)> =
+                    vec![("".into(), "Default (none)".into())];
+                for name in css::list_themes() {
+                    opts.push((name.clone().into(), name.into()));
+                }
+                let current_ref = current_name.as_str();
+                let selected = opts.iter().position(|(v, _)| v.as_ref() == current_ref);
+                let values: Vec<_> = opts.iter().map(|(v, _)| v.clone()).collect();
+                let labels: Vec<_> = opts.iter().map(|(_, l)| l.clone()).collect();
+                let p = page_pick.clone();
+                super::alert::Alert::one("CSS variable theme", labels, selected, move |idx, window, cx| {
+                    let chosen = values[idx].to_string();
+                    StageAnimConfig::update(cx, |c| c.css_theme = chosen.clone());
+                    Theme::apply_css(&chosen, window.appearance(), cx);
+                    let _ = p.update(cx, |_, cx| cx.notify());
+                })
+            }))
+            .trailing(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(
+                        div()
+                            .id("qol-css-reload")
+                            .cursor_pointer()
+                            .px(px(10.))
+                            .py(px(5.))
+                            .rounded(px(8.))
+                            .bg(btn_bg)
+                            .hover(|s| s.opacity(0.85))
+                            .on_click(move |_, window, cx| {
+                                cx.stop_propagation();
+                                let name = StageAnimConfig::current(cx).css_theme;
+                                Theme::apply_css(&name, window.appearance(), cx);
+                                session::toast("CSS theme reloaded", cx);
+                                let _ = page_reload.update(cx, |_, cx| cx.notify());
+                            })
+                            .child(UiText::new("Reload").role(Role::LabelSmall).color(btn_ink)),
+                    )
+                    .child(
+                        div()
+                            .id("qol-css-export")
+                            .cursor_pointer()
+                            .px(px(10.))
+                            .py(px(5.))
+                            .rounded(px(8.))
+                            .bg(btn_bg)
+                            .hover(|s| s.opacity(0.85))
+                            .on_click(|_, _, cx| {
+                                cx.stop_propagation();
+                                match css::export_template() {
+                                    Some(_) => session::toast("Exported template.css", cx),
+                                    None => session::toast("Could not export template.css", cx),
+                                }
+                            })
+                            .child(UiText::new("Export").role(Role::LabelSmall).color(btn_ink)),
+                    ),
+            )
+        })
 }

@@ -18,7 +18,10 @@
  */
 
 use super::Anchor;
-use crate::theme::{color::NEUTRAL_GRAY, motion::tween};
+use crate::{
+    components::lyrics::page::StageAnimConfig,
+    theme::{color::NEUTRAL_GRAY, motion::tween},
+};
 use gpui_kit::{
     base::{
         AxisExt as _, Scrollbar as Behavior, ScrollbarHandle, ScrollbarMode, ScrollbarStyles,
@@ -125,6 +128,12 @@ impl RenderOnce for Scrollbar {
             })
             .read(cx)
             .clone();
+        let wheel_remaining = window
+            .use_keyed_state((self.id.clone(), "smooth-wheel"), cx, |_, _| {
+                Rc::new(Cell::new(0_f32))
+            })
+            .read(cx)
+            .clone();
         let alpha = transition(
             (self.id.clone(), "alpha"),
             if hovered.get() { 0.6_f32 } else { 0.2 },
@@ -155,6 +164,32 @@ impl RenderOnce for Scrollbar {
                         .thumb_active(|s| s.bg(thumb))
                 });
         let view = window.current_view();
+        if axis.is_vertical()
+            && StageAnimConfig::current(cx).smooth_scroll
+            && wheel_remaining.get().abs() > 0.4
+        {
+            let rem = wheel_remaining.get();
+            let step = rem * 0.24;
+            let bounds = handle.viewport_bounds();
+            let visible = bounds.size.height;
+            let total = handle.content_size().height;
+            let extent = (total - visible).max(px(0.));
+            let mut offset = handle.offset();
+            let next_y = (offset.y + px(step)).clamp(-extent, px(0.));
+            if (next_y - offset.y).abs() < px(0.2) {
+                wheel_remaining.set(0.);
+            } else {
+                offset.y = next_y;
+                handle.set_offset(offset);
+                wheel_remaining.set(rem - step);
+                window.request_animation_frame();
+            }
+        } else if wheel_remaining.get() != 0. {
+            wheel_remaining.set(0.);
+        }
+        let wheel_state = wheel_remaining.clone();
+        let wheel_handle = handle.clone();
+        let reset_wheel = wheel_remaining.clone();
         let page_layer = canvas(
             |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
             move |bounds, hit, window, _| {
@@ -180,6 +215,7 @@ impl RenderOnce for Scrollbar {
                     {
                         return;
                     }
+                    reset_wheel.set(0.);
                     let coordinate = |p: Point<Pixels>| if axis.is_vertical() { p.y } else { p.x };
                     let at = coordinate(event.position);
                     if !page(&pager, axis, at) {
@@ -228,6 +264,32 @@ impl RenderOnce for Scrollbar {
                         }
                     }
                 });
+                if axis.is_vertical() {
+                    let wheel_state = wheel_state.clone();
+                    let wheel_handle = wheel_handle.clone();
+                    window.on_mouse_event(move |event: &ScrollWheelEvent, phase, window, cx| {
+                        if !phase.capture() || !StageAnimConfig::current(cx).smooth_scroll {
+                            return;
+                        }
+                        let vp = wheel_handle.viewport_bounds();
+                        if vp.size.height <= px(0.)
+                            || !vp.contains(&event.position)
+                            || wheel_handle.content_size().height <= vp.size.height
+                        {
+                            return;
+                        }
+                        let dy = match event.delta {
+                            ScrollDelta::Pixels(by) => f32::from(by.y),
+                            ScrollDelta::Lines(by) => by.y * 42.,
+                        };
+                        if dy == 0. {
+                            return;
+                        }
+                        wheel_state.set(wheel_state.get() + dy);
+                        window.request_animation_frame();
+                        cx.notify(view);
+                    });
+                }
             },
         )
         .absolute()

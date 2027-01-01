@@ -18,6 +18,7 @@
  */
 
 pub mod color;
+pub mod css;
 pub mod metrics;
 pub mod motion;
 pub mod typography;
@@ -138,9 +139,33 @@ impl Theme {
         if current.appearance != settings
             || settings.mode == Mode::System && current.dark != system_dark
         {
-            cx.set_global(Self::new(settings, system));
+            let mut next = Self::new(settings, system);
+            if let Some(css) = css::current(cx) {
+                let overridden = Rc::new(css::apply_to_scheme((*next.scheme).clone(), &css.vars));
+                next.content = overridden.on_surface_variant;
+                next.app = overridden.clone();
+                next.scheme = overridden;
+            }
+            cx.set_global(next);
             cx.refresh_windows();
         }
+    }
+
+    /// Loads (or clears when empty) a `:root` CSS variable theme file and refreshes all windows.
+    pub fn apply_css(filename: &str, system: WindowAppearance, cx: &mut App) {
+        let appearance = cx.global::<Self>().appearance;
+        let mut next = Self::new(appearance, system);
+        if let Some(css) = css::load(filename) {
+            let overridden = Rc::new(css::apply_to_scheme((*next.scheme).clone(), &css.vars));
+            next.content = overridden.on_surface_variant;
+            next.app = overridden.clone();
+            next.scheme = overridden;
+            cx.set_global(css);
+        } else {
+            cx.set_global(css::CssTheme::default());
+        }
+        cx.set_global(next);
+        cx.refresh_windows();
     }
 
     /// The glass as it would look with this much tint, before that is stored: everything glass follows the slider.

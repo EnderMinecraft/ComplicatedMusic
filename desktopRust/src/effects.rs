@@ -346,7 +346,7 @@ fn bind_pointer<E: StatefulInteractiveElement>(el: E, state: Entity<Pointer>) ->
     })
     .on_mouse_move(move |e, _, cx| {
         movement.update(cx, |state, cx| {
-            if state.pressed {
+            if state.pressed || state.hover {
                 state.at = Some(e.position);
                 cx.notify();
             }
@@ -435,17 +435,22 @@ impl ControlInteraction {
 
     pub(crate) fn layer(&self, shape: Div, color: Hsla, window: &mut Window, cx: &mut App) -> Div {
         let focused = self.focus_shows(window, cx);
-        let (hover, pressed, focused_last) = self.state.update(cx, |p, _| {
+        let (hover, pressed, focused_last, cursor_at) = self.state.update(cx, |p, _| {
             if p.focused != focused {
                 p.focused = focused;
                 p.focused_last = focused;
             }
-            (p.hover, p.pressed, p.focused_last)
+            (p.hover, p.pressed, p.focused_last, p.at)
         });
+        let cursor_glow = cx
+            .try_global::<crate::components::lyrics::page::StageAnimConfig>()
+            .map_or(true, |c| c.cursor_highlight);
         let (layer, fade) = if focused && (focused_last || !hover) {
-            (0.04, 45)
+            (0.05, 110)
+        } else if hover {
+            (0.045, 120)
         } else {
-            (if hover { 0.03 } else { 0. }, 15)
+            (0., 220)
         };
         let layer = transition(
             (self.id.clone(), "state-layer"),
@@ -461,7 +466,16 @@ impl ControlInteraction {
             window,
             cx,
         );
-        shape.bg(color.opacity(layer + press - layer * press))
+        let painted = shape.bg(color.opacity(layer + press - layer * press));
+        if cursor_glow && layer > 0.005 && hover {
+            let spot = Press {
+                progress: (layer / 0.045).clamp(0., 1.) * 0.45,
+                point: cursor_at,
+            };
+            painted.child(press_glow(0., spot))
+        } else {
+            painted
+        }
     }
 }
 

@@ -265,6 +265,10 @@ pub struct StageAnimConfig {
     pub ken_burns: bool,
     pub smooth_scroll: bool,
     pub live_slider_preview: bool,
+    pub cursor_highlight: bool,
+    pub lyrics_hover_pause: bool,
+    pub lyrics_smooth_scroll: bool,
+    pub css_theme: String,
 }
 
 impl Default for StageAnimConfig {
@@ -305,6 +309,10 @@ impl Default for StageAnimConfig {
             ken_burns: true,
             smooth_scroll: true,
             live_slider_preview: true,
+            cursor_highlight: true,
+            lyrics_hover_pause: true,
+            lyrics_smooth_scroll: true,
+            css_theme: String::new(),
         }
     }
 }

@@ -29,6 +29,7 @@ use crate::{
     components::{
         lyrics::{
             Look, SungWord,
+            page::StageAnimConfig,
             motion::{Place, rests_at},
             row::{LyricRow, LyricsFooter, exposed},
         },
@@ -66,6 +67,9 @@ pub struct Lines {
     head: Playhead,
     /// Whether the next frame comes by itself.
     flowing: bool,
+    hovered: bool,
+    paused_follow: bool,
+    wheel_target: f32,
     tail: f32,
     wake: Option<Task<()>>,
     _changes: [Subscription; 3],
@@ -101,6 +105,9 @@ impl Lines {
             follow: Follow::default(),
             head: Playhead::new(0, now),
             flowing: false,
+            hovered: false,
+            paused_follow: false,
+            wheel_target: 0.,
             tail: 0.,
             wake: None,
         }
@@ -174,7 +181,18 @@ impl Lines {
 
     /// Moves the page towards the line being sung.
     fn follow(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.bound.is_none() && self.follow.heading_for().is_none() {
+        let cfg = StageAnimConfig::current(cx);
+        if cfg.lyrics_smooth_scroll && self.wheel_target.abs() > 0.4 {
+            let step = self.wheel_target * 0.24;
+            self.wheel_target -= step;
+            self.rows.scroll_by(px(step));
+            window.request_animation_frame();
+        } else if self.wheel_target.abs() <= 0.4 {
+            self.wheel_target = 0.;
+        }
+        if (cfg.lyrics_hover_pause && self.paused_follow)
+            || (self.bound.is_none() && self.follow.heading_for().is_none())
+        {
             return;
         }
         let now = cx.background_executor().now();
@@ -375,16 +393,80 @@ impl Render for Lines {
         } else {
             self.gutter
         };
+        let cfg = StageAnimConfig::current(cx);
+        let show_back = cfg.lyrics_hover_pause && self.paused_follow && self.current.is_some();
         div()
             .id("lyrics-lines")
             .test_support()
+            .relative()
             .size_full()
             .px(px(gutter))
+            .on_hover(cx.listener(|lines, inside: &bool, _, cx| {
+                lines.hovered = *inside;
+                if *inside && StageAnimConfig::current(cx).lyrics_hover_pause {
+                    lines.paused_follow = true;
+                    lines.follow.stop();
+                    lines.bound = None;
+                    cx.notify();
+                }
+            }))
+            .on_scroll_wheel(cx.listener(|lines, event: &ScrollWheelEvent, _, cx| {
+                let cfg = StageAnimConfig::current(cx);
+                if cfg.lyrics_hover_pause {
+                    lines.paused_follow = true;
+                    lines.follow.stop();
+                    lines.bound = None;
+                }
+                if cfg.lyrics_smooth_scroll {
+                    let dy = match event.delta {
+                        ScrollDelta::Pixels(by) => f32::from(by.y),
+                        ScrollDelta::Lines(by) => by.y * 42.,
+                    };
+                    if dy != 0. {
+                        lines.wheel_target += dy;
+                        cx.notify();
+                    }
+                }
+            }))
             .on_scroll(cx.listener(|lines, _: &ScrollEvent, _, _| {
                 lines.follow.stop();
                 lines.bound = None;
             }))
             .child(list(self.rows.clone(), cx.processor(Self::row)).size_full())
+            .when(show_back, |el| {
+                el.child(
+                    div()
+                        .absolute()
+                        .bottom(px(18.))
+                        .left_0()
+                        .right_0()
+                        .flex()
+                        .justify_center()
+                        .child(
+                            div()
+                                .id("lyrics-back-to-current")
+                                .cursor_pointer()
+                                .px(px(14.))
+                                .py(px(7.))
+                                .rounded_full()
+                                .bg(black().opacity(0.62))
+                                .border_1()
+                                .border_color(white().opacity(0.22))
+                                .hover(|s| s.bg(black().opacity(0.8)))
+                                .on_click(cx.listener(|lines, _, _, cx| {
+                                    lines.paused_follow = false;
+                                    lines.wheel_target = 0.;
+                                    lines.bound = lines.current.map(|line| (line, None));
+                                    cx.notify();
+                                }))
+                                .child(
+                                    crate::components::text::Text::new("Back to current line")
+                                        .role(crate::theme::typography::Role::LabelMedium)
+                                        .color(white()),
+                                ),
+                        ),
+                )
+            })
             .into_any_element()
     }
 }
