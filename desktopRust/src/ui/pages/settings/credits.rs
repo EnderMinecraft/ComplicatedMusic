@@ -84,6 +84,12 @@ impl Render for Credits {
                 name: t!(maxrave_dev).into(),
                 click: Box::new(|_, _, cx| open_link(AUTHOR, cx)),
             })
+            .child(gap(6.))
+            .child(
+                Text::new("Based on SimpMusic by maxrave-dev")
+                    .role(Role::BodySmall)
+                    .size(12.),
+            )
             .child(gap(20.))
             .child(beside().child(Text::new(about).role(Role::BodyMedium)))
             .child(gap(10.))

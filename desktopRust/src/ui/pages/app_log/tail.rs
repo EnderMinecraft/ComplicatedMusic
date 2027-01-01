@@ -265,7 +265,7 @@ fn redacted(text: String) -> String {
 
 /// Every file of both logs, oldest first, as one text without its secrets.
 pub(super) fn export(app: &[PathBuf], error: &[PathBuf], version: &str, os: &str) -> String {
-    let mut text = format!("SimpMusic {version} · {os}\n");
+    let mut text = format!("ComplicatedMusic {version} · {os}\n");
     for (name, files) in [("app", app), ("error", error)] {
         text.push_str(&format!("\n===== {name}.log =====\n"));
         text.extend(files.iter().filter_map(|file| text_of(file)));
@@ -442,7 +442,7 @@ mod tests {
         assert_eq!(
             export(&app, &error, "2.9.0", "Mac OS X"),
             format!(
-                "SimpMusic 2.9.0 · Mac OS X\n\n===== app.log =====\n{RESTORED}Cookie: [redacted]\n\n===== error.log =====\n{FAILED}"
+                "ComplicatedMusic 2.9.0 · Mac OS X\n\n===== app.log =====\n{RESTORED}Cookie: [redacted]\n\n===== error.log =====\n{FAILED}"
             )
         );
         let now = date(2026, 1, 2)

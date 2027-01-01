@@ -50,7 +50,7 @@ pub fn install(cx: &mut App) {
 /// Written again whenever the app's language changes.
 pub fn translate(cx: &mut App) {
     let items = [
-        MenuItem::action("Hide SimpMusic", Hide),
+        MenuItem::action("Hide ComplicatedMusic", Hide),
         MenuItem::action("Hide Others", HideOthers),
         MenuItem::action("Show All", ShowAll),
         MenuItem::separator(),
