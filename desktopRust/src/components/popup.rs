@@ -25,9 +25,17 @@ use super::{
 };
 use crate::{
     icons::{Icon, icon},
-    theme::{self, Theme, typography::Role},
+    theme::{
+        self, Theme,
+        motion::{fast_out_slow_in, tween},
+        typography::Role,
+    },
 };
-use gpui_kit::{base::TestSupportExt as _, *};
+use gpui_kit::{
+    base::{TestSupportExt as _, motion::transition},
+    prelude::FluentBuilder as _,
+    *,
+};
 use std::{rc::Rc, time::Duration};
 
 const POPUP_HEIGHT: f32 = 180.; // MiniPlayer.kt:1232
@@ -153,7 +161,14 @@ impl RenderOnce for VolumePopup {
                 .color(self.ink.unwrap_or(Theme::current(cx).scheme.on_surface))
                 .on_click(move |_, w, cx| toggle(w, cx)),
             );
-        let Some(bounds) = anchor.bounds().filter(|_| open) else {
+        let shown = transition(
+            (self.id.clone(), "volume-popup-shown"),
+            f32::from(open),
+            tween(220, fast_out_slow_in),
+            w,
+            cx,
+        );
+        let Some(bounds) = anchor.bounds().filter(|_| shown > 0.005) else {
             return wrapper;
         };
         let viewport = w.viewport_size();
@@ -186,6 +201,12 @@ impl RenderOnce for VolumePopup {
             .items_center()
             .gap(px(8.))
             .py(px(10.)) // MiniPlayer.kt:1124–1140
+            .when(shown < 0.995, |el| {
+                el.layer_opacity(shown)
+                    .layer_scale(0.92 + 0.08 * shown)
+                    .layer_translate(point(px(0.), px(6. * (1. - shown))))
+                    .blur(px(12. * (1. - shown)))
+            })
             .on_hover({
                 let state = state.clone();
                 move |inside, _, cx| {

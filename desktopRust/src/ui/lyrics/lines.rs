@@ -423,7 +423,7 @@ impl Render for Lines {
                         ScrollDelta::Lines(by) => by.y * 42.,
                     };
                     if dy != 0. {
-                        lines.wheel_target += dy;
+                        lines.wheel_target -= dy;
                         cx.notify();
                     }
                 }

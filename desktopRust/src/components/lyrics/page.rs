@@ -548,7 +548,17 @@ impl StageLayout {
         let show_hover = anim.cover_hover_actions && props.cover_hovered && p <= 0.05;
 
         let art = if p > 0.005 {
-            let [outgoing, incoming] = props.crossfade_covers;
+            let [raw_out, raw_in] = props.crossfade_covers;
+            let outgoing = if matches!(raw_out, Picture::None) {
+                props.cover.clone()
+            } else {
+                raw_out
+            };
+            let incoming = if matches!(raw_in, Picture::None) {
+                props.cover.clone()
+            } else {
+                raw_in
+            };
             let current_side = single_side + (dual_side - single_side) * p;
             let bridge_w = bridge_w_full * p;
             let bridge_h = dual_side * 0.92;
@@ -657,7 +667,7 @@ impl StageLayout {
                         .border_color(white().opacity(0.14))
                         .layer_scale(out_scale)
                         .layer_translate(point(px(out_dx), px(out_dy)))
-                        .when(out_blur > 0.2, |el| el.blur(px(out_blur)))
+                        .when(out_blur > 0.05, |el| el.blur(px(out_blur)))
                         .child(outgoing.paint("stage-crossfade-out", ARTWORK_RADIUS)),
                 );
 
@@ -671,8 +681,8 @@ impl StageLayout {
                 .layer_opacity(in_opacity)
                 .layer_scale(in_scale)
                 .layer_translate(point(px(in_dx), px(in_dy)))
-                .when(in_blur > 0.2, |el| el.blur(px(in_blur)))
-                .child(incoming.paint("stage-crossfade-in", ARTWORK_RADIUS));
+                .when(in_blur > 0.05, |el| el.blur(px(in_blur)))
+                .child(incoming.paint("stage-cover", ARTWORK_RADIUS));
 
             div()
                 .flex()
@@ -862,7 +872,19 @@ impl StageLayout {
                         .lines(1),
                 )
             }))
-            .child(
+            .child({
+                // Smooth blur + fade when song title/artist switch during crossfading.
+                let meta_dip = (p * (1. - p) * 4.0).clamp(0., 1.);
+                let meta_opacity = if props.crossfading {
+                    (0.35 + 0.65 * p).clamp(0., 1.)
+                } else {
+                    (1.0 - 0.55 * meta_dip).clamp(0., 1.)
+                };
+                let meta_blur = if props.crossfading {
+                    10. * (1. - p)
+                } else {
+                    6. * meta_dip
+                };
                 div()
                     .w(px(meta_w))
                     .max_w_full()
@@ -871,6 +893,8 @@ impl StageLayout {
                     } else {
                         meta_gap_base
                     }))
+                    .when(meta_opacity < 0.995, |el| el.layer_opacity(meta_opacity))
+                    .when(meta_blur > 0.05, |el| el.blur(px(meta_blur)))
                     .flex()
                     .flex_col()
                     .gap(px(6.))
@@ -906,8 +930,8 @@ impl StageLayout {
                                     .color(white().opacity(0.75))
                                     .lines(1),
                             ),
-                    ),
-            )
+                    )
+            })
             .children(peek)
     }
 }
