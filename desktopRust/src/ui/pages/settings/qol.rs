@@ -211,7 +211,7 @@ pub fn qol(rows: &Rows, cx: &App) -> SettingGroup {
             SettingItem::new(
                 "qol-css-theme",
                 "CSS variable theme",
-                format!("Active: {active} (themes folder: %APPDATA%\SimpMusic\themes)"),
+                format!(r"Active: {active} (themes folder: %APPDATA%\SimpMusic\themes)"),
             )
             .small_subtitle()
             .on_click(rows.asks(move |_| {

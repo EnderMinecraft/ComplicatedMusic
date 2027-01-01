@@ -695,7 +695,7 @@ impl Render for Fullscreen {
                             .overflow_y_scroll()
                             .track_scroll(&self.queue_scroll)
                             .when(smooth, |el| {
-                                el.on_scroll_wheel(move |event, _, cx| {
+                                el.on_scroll(move |event, _, cx| {
                                     let dy = match event.delta {
                                         ScrollDelta::Pixels(by) => f32::from(by.y),
                                         ScrollDelta::Lines(by) => by.y * 42.,

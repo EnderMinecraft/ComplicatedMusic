@@ -267,7 +267,7 @@ impl RenderOnce for Scrollbar {
                 if axis.is_vertical() {
                     let wheel_state = wheel_state.clone();
                     let wheel_handle = wheel_handle.clone();
-                    window.on_mouse_event(move |event: &ScrollWheelEvent, phase, window, cx| {
+                    window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
                         if !phase.capture() || !StageAnimConfig::current(cx).smooth_scroll {
                             return;
                         }

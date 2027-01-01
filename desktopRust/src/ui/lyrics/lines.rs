@@ -410,12 +410,12 @@ impl Render for Lines {
                     cx.notify();
                 }
             }))
-            .on_scroll_wheel(cx.listener(|lines, event: &ScrollWheelEvent, _, cx| {
+            .on_scroll(cx.listener(|lines, event: &ScrollEvent, _, cx| {
+                lines.follow.stop();
+                lines.bound = None;
                 let cfg = StageAnimConfig::current(cx);
                 if cfg.lyrics_hover_pause {
                     lines.paused_follow = true;
-                    lines.follow.stop();
-                    lines.bound = None;
                 }
                 if cfg.lyrics_smooth_scroll {
                     let dy = match event.delta {
@@ -427,10 +427,6 @@ impl Render for Lines {
                         cx.notify();
                     }
                 }
-            }))
-            .on_scroll(cx.listener(|lines, _: &ScrollEvent, _, _| {
-                lines.follow.stop();
-                lines.bound = None;
             }))
             .child(list(self.rows.clone(), cx.processor(Self::row)).size_full())
             .when(show_back, |el| {

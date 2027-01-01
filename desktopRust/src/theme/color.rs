@@ -76,7 +76,7 @@ pub enum Style {
 
 macro_rules! scheme {
     ($($field:ident),+ $(,)?) => {
-        #[derive(Debug, PartialEq)]
+        #[derive(Clone, Debug, PartialEq)]
         pub struct Scheme { $(pub $field: Hsla,)+ }
 
         impl From<&material_colors::scheme::Scheme> for Scheme {
