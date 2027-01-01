@@ -18,7 +18,7 @@
  */
 
 //! The page itself (SettingScreen.kt): a two-pane category sidebar on desktop (or horizontal pill strip on narrow windows),
-//! with cross-category search and dialogs rendered over it.
+//! with sliding tab indicator, subtle cursor selection box highlight, pinned gradient glow, and cross-category search.
 
 use super::{
     content, dialogs,
@@ -35,6 +35,7 @@ use crate::{
     api,
     artwork::Artwork,
     components::{
+        Anchor,
         dialog::LoadingDialog,
         glow::theme_glow,
         page_bar::PageBar,
@@ -42,22 +43,31 @@ use crate::{
         text::Text,
         text_field::SearchField,
     },
+    effects,
     icons::{Icon, icon},
     models::settings::Settings,
     t,
-    theme::{Theme, metrics::MINI_PLAYER_CLEARANCE, typography::Role},
+    theme::{Theme, metrics::MINI_PLAYER_CLEARANCE, motion::Motion, typography::Role},
     ui::{nav, session},
 };
-use gpui_kit::{base::TestSupportExt as _, prelude::*, *};
+use gpui_kit::{
+    base::{TestSupportExt as _, motion::spring},
+    prelude::*,
+    *,
+};
 
 /// Kept for `Frame::new` compatibility; the two-pane view renders directly via `pane_scroll`.
 const ITEMS: usize = 1;
 /// Viewport width below which the left category rail collapses into a top pill strip.
-const WIDE_BREAKPOINT: f32 = 720.;
+const WIDE_BREAKPOINT: f32 = 620.;
 /// Left rail width in wide two-pane mode.
 const RAIL_WIDTH: f32 = 212.;
 /// Inner padding for the right settings pane.
 const PANE_PAD: f32 = 20.;
+/// Fixed sidebar item height and gap so the sliding active pill tracks index positions exactly.
+const NAV_ITEM_H: f32 = 38.;
+const NAV_GAP: f32 = 4.;
+const NAV_RADIUS: f32 = 10.;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Category {
@@ -78,6 +88,10 @@ impl Category {
         Self::Integrations,
         Self::System,
     ];
+
+    fn index(self) -> usize {
+        Self::ALL.iter().position(|&c| c == self).unwrap_or(0)
+    }
 
     fn id(self) -> &'static str {
         match self {
@@ -124,6 +138,8 @@ pub struct SettingsPage {
     query: SharedString,
     category: Category,
     pane_scroll: ScrollHandle,
+    viewport_anchor: Anchor,
+    pane_anchor: Anchor,
 }
 
 impl Page for SettingsPage {
@@ -144,6 +160,8 @@ impl SettingsPage {
             query: SharedString::default(),
             category: Category::Appearance,
             pane_scroll: ScrollHandle::default(),
+            viewport_anchor: Anchor::default(),
+            pane_anchor: Anchor::default(),
         }
     }
 
@@ -256,37 +274,33 @@ impl SettingsPage {
     fn sidebar_item(&self, cat: Category, searching: bool, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::current(cx);
         let active = !searching && self.category == cat;
-        let bg = if active {
-            theme.scheme.primary_container
-        } else {
-            transparent_black()
-        };
         let fg = if active {
             theme.scheme.on_primary_container
         } else {
             theme.scheme.on_surface_variant
         };
         let hover_bg = if active {
-            theme.scheme.primary_container
+            transparent_black()
         } else {
-            theme.scheme.surface_variant.opacity(0.45)
+            theme.scheme.surface_variant.opacity(0.35)
+        };
+        let hover_border = if active {
+            transparent_black()
+        } else {
+            theme.scheme.primary.opacity(0.22)
         };
         let page = cx.weak_entity();
-        div()
-            .id(cat.id())
+        let row = div()
             .w_full()
+            .h(px(NAV_ITEM_H))
             .flex()
             .items_center()
             .gap(px(10.))
             .px(px(12.))
-            .py(px(9.))
-            .rounded(px(10.))
-            .cursor_pointer()
-            .bg(bg)
-            .hover(move |s| s.bg(hover_bg))
-            .on_click(move |_, _, cx| {
-                let _ = page.update(cx, |page, cx| page.select_category(cat, cx));
-            })
+            .rounded(px(NAV_RADIUS))
+            .border_1()
+            .border_color(transparent_black())
+            .hover(move |s| s.bg(hover_bg).border_color(hover_border))
             .child(icon(cat.icon(), 18., fg))
             .child(
                 Text::new(cat.label())
@@ -297,7 +311,20 @@ impl SettingsPage {
                     })
                     .color(fg)
                     .lines(1),
-            )
+            );
+        div()
+            .id(cat.id())
+            .w_full()
+            .cursor_pointer()
+            .on_click(move |_, _, cx| {
+                let _ = page.update(cx, |page, cx| page.select_category(cat, cx));
+            })
+            .child(effects::interactive(
+                SharedString::from(format!("{}-fx", cat.id())),
+                theme.scheme.primary,
+                NAV_RADIUS,
+                row,
+            ))
     }
 
     fn pill_item(&self, cat: Category, searching: bool, cx: &mut Context<Self>) -> impl IntoElement {
@@ -313,9 +340,13 @@ impl SettingsPage {
         } else {
             theme.scheme.on_surface_variant
         };
+        let hover_border = if active {
+            transparent_black()
+        } else {
+            theme.scheme.primary.opacity(0.25)
+        };
         let page = cx.weak_entity();
-        div()
-            .id(SharedString::from(format!("{}-pill", cat.id())))
+        let pill = div()
             .flex_shrink_0()
             .flex()
             .items_center()
@@ -323,18 +354,30 @@ impl SettingsPage {
             .px(px(12.))
             .py(px(6.))
             .rounded_full()
-            .cursor_pointer()
+            .border_1()
+            .border_color(transparent_black())
             .bg(bg)
-            .on_click(move |_, _, cx| {
-                let _ = page.update(cx, |page, cx| page.select_category(cat, cx));
-            })
+            .hover(move |s| s.border_color(hover_border))
             .child(icon(cat.icon(), 15., fg))
             .child(
                 Text::new(cat.label())
                     .role(Role::LabelMedium)
                     .color(fg)
                     .lines(1),
-            )
+            );
+        div()
+            .id(SharedString::from(format!("{}-pill", cat.id())))
+            .flex_shrink_0()
+            .cursor_pointer()
+            .on_click(move |_, _, cx| {
+                let _ = page.update(cx, |page, cx| page.select_category(cat, cx));
+            })
+            .child(effects::interactive(
+                SharedString::from(format!("{}-pill-fx", cat.id())),
+                theme.scheme.primary,
+                999.,
+                pill,
+            ))
     }
 }
 
@@ -344,15 +387,22 @@ impl Render for SettingsPage {
         let theme = Theme::current(cx);
         let known = self.frame.store.read(cx).settings.is_some();
         let searching = !self.query.trim().is_empty();
-        let viewport_w = f32::from(window.viewport_size().width);
-        let wide = viewport_w >= WIDE_BREAKPOINT;
+        let fallback_w = f32::from(window.viewport_size().width);
+        let panel_w = self
+            .viewport_anchor
+            .bounds()
+            .map_or(fallback_w, |b| f32::from(b.size.width));
+        let wide = panel_w >= WIDE_BREAKPOINT;
 
         let mut rows = self
             .frame
             .rows(cx.weak_entity(), self.query.clone(), window);
-        if wide {
-            rows.width = (rows.width - RAIL_WIDTH - 2. * PANE_PAD).max(320.);
-        }
+        rows.width = if let Some(b) = self.pane_anchor.bounds() {
+            (f32::from(b.size.width) - 2. * PANE_PAD).max(200.)
+        } else {
+            let rail = if wide { RAIL_WIDTH } else { 0. };
+            (panel_w - rail - 2. * PANE_PAD).max(200.)
+        };
 
         let pane_content = if known {
             let body = if searching {
@@ -395,9 +445,11 @@ impl Render for SettingsPage {
 
         let right_pane = div()
             .flex_1()
+            .min_w_0()
             .h_full()
             .relative()
             .overflow_hidden()
+            .child(self.pane_anchor.measure())
             .child(
                 div()
                     .id("settings-pane-scroll")
@@ -424,10 +476,42 @@ impl Render for SettingsPage {
         let divider = theme.scheme.surface_variant.opacity(0.6);
 
         let layout = if wide {
-            let mut nav_col = div().w_full().flex().flex_col().gap(px(4.)).px(px(10.));
+            let target_y = self.category.index() as f32 * (NAV_ITEM_H + NAV_GAP);
+            let indicator_y = spring(
+                "settings-cat-indicator-y",
+                target_y,
+                Motion::Default.spring(),
+                window,
+                cx,
+            );
+            let indicator_alpha = spring(
+                "settings-cat-indicator-alpha",
+                if searching { 0. } else { 1. },
+                Motion::Default.spring(),
+                window,
+                cx,
+            );
+            let sliding_pill = div()
+                .absolute()
+                .left_0()
+                .right_0()
+                .top(px(indicator_y))
+                .h(px(NAV_ITEM_H))
+                .rounded(px(NAV_RADIUS))
+                .border_1()
+                .border_color(theme.scheme.primary.opacity(0.18 * indicator_alpha))
+                .bg(theme.scheme.primary_container.opacity(indicator_alpha));
+
+            let mut nav_items = div().w_full().flex().flex_col().gap(px(NAV_GAP));
             for cat in Category::ALL {
-                nav_col = nav_col.child(self.sidebar_item(cat, searching, cx));
+                nav_items = nav_items.child(self.sidebar_item(cat, searching, cx));
             }
+            let nav_stack = div()
+                .relative()
+                .w_full()
+                .child(sliding_pill)
+                .child(nav_items);
+
             let rail = div()
                 .w(px(RAIL_WIDTH))
                 .flex_shrink_0()
@@ -443,8 +527,9 @@ impl Render for SettingsPage {
                         .id("settings-rail-scroll")
                         .flex_1()
                         .overflow_y_scroll()
+                        .px(px(10.))
                         .pb(px(MINI_PLAYER_CLEARANCE))
-                        .child(nav_col),
+                        .child(nav_stack),
                 );
             div().size_full().flex().flex_row().child(rail).child(right_pane)
         } else {
@@ -488,8 +573,9 @@ impl Render for SettingsPage {
             LoadingDialog::new("clearing-history", self.clearing, clearing).into_any_element(),
         );
 
-        let offset_y = f32::from(-self.pane_scroll.offset().y).max(0.);
-        let glow = theme_glow(px(offset_y), cx);
+        // Pin the ambient theme gradient at the top so it stays anchored while scrolling.
+        let glow = theme_glow(px(0.), cx);
+
         div()
             .id("settings-viewport")
             .test_support()
@@ -497,6 +583,7 @@ impl Render for SettingsPage {
             .relative()
             .overflow_hidden()
             .bg(theme.panel_bg())
+            .child(self.viewport_anchor.measure())
             .child(glow)
             .child(layout)
             .child(self.frame.alerts.clone())

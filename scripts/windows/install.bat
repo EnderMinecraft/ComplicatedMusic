@@ -1,10 +1,10 @@
 @echo off
-REM SimpMusic offline installer for Windows.
+REM ComplicatedMusic offline installer for Windows.
 REM Double-click this file. UAC will prompt for admin (needed for cert + sideload).
 REM
 REM Bundle requirement (same folder as this .bat):
 REM   - simpmusic.crt
-REM   - simpmusic-<version>.msix     (any .msix matching simpmusic-*.msix)
+REM   - simpmusic-&lt;version&gt;.msix     (any .msix matching simpmusic-*.msix)
 REM
 REM Only x64 MSIX is shipped — Windows 11 ARM64 hosts run it under Prism
 REM emulation. ARM64 native build is blocked upstream by a missing
@@ -22,7 +22,7 @@ if %errorlevel% neq 0 (
 )
 
 echo.
-echo === SimpMusic offline installer ===
+echo === ComplicatedMusic offline installer ===
 echo.
 
 REM --- 2. Install cert to Trusted People (idempotent via certutil) -----------
@@ -57,7 +57,7 @@ REM data) even when the version is identical, so no manual uninstall is needed.
 REM If that still fails (e.g. signing publisher changed), fall back to removing
 REM the old package and doing a clean install.
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^
-    "try { Add-AppxPackage -Path '%MSIX%' -ForceApplicationShutdown -ForceUpdateFromAnyVersion -ErrorAction Stop; exit 0 } catch { Write-Host 'In-place update failed; removing existing SimpMusic and reinstalling...'; Get-AppxPackage -Name 'Simpmusic' | Remove-AppxPackage -ErrorAction SilentlyContinue; try { Add-AppxPackage -Path '%MSIX%' -ForceApplicationShutdown -ErrorAction Stop; exit 0 } catch { Write-Host $_; exit 1 } }"
+    "try { Add-AppxPackage -Path '%MSIX%' -ForceApplicationShutdown -ForceUpdateFromAnyVersion -ErrorAction Stop; exit 0 } catch { Write-Host 'In-place update failed; removing existing ComplicatedMusic and reinstalling...'; Get-AppxPackage -Name 'ComplicatedMusic' | Remove-AppxPackage -ErrorAction SilentlyContinue; try { Add-AppxPackage -Path '%MSIX%' -ForceApplicationShutdown -ErrorAction Stop; exit 0 } catch { Write-Host $_; exit 1 } }"
 
 if %errorlevel% neq 0 (
     echo.
@@ -71,12 +71,13 @@ if %errorlevel% neq 0 (
 
 REM --- 4. Launch app ---------------------------------------------------------
 echo.
-echo [3/3] Launching SimpMusic ...
-start "" "shell:appsFolder\Simpmusic_ejp2bhxmz1qq6!Simpmusic"
+echo [3/3] Launching ComplicatedMusic ...
+powershell -NoProfile -ExecutionPolicy Bypass -Command ^
+    "$pkg = Get-AppxPackage -Name 'ComplicatedMusic' | Select-Object -First 1; if ($pkg) { Start-Process ('shell:appsFolder\' + $pkg.PackageFamilyName + '!ComplicatedMusic') } else { Write-Host '[WARN] Installed, but could not locate package to launch automatically.'; exit 0 }"
 
 echo.
-echo SimpMusic installed successfully.
-echo To uninstall: Settings -^> Apps -^> Installed apps -^> SimpMusic -^> Uninstall
+echo ComplicatedMusic installed successfully.
+echo To uninstall: Settings -^> Apps -^> Installed apps -^> ComplicatedMusic -^> Uninstall
 echo.
 pause
 endlocal
