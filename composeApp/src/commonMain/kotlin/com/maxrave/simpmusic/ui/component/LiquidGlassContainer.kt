@@ -321,6 +321,100 @@ private const val TINTED_DARK_ALPHA = 0.3f
 private val TintedDarkVeil = Color(0xFF666666)
 
 /**
+ * Unified Liquid Glass optical & interaction parameters (parity with desktopRust `LiquidGlassConfig`).
+ * Backed by Compose snapshot state so preset/slider changes redraw glass surfaces without recomposition.
+ */
+object LiquidGlassConfig {
+    var bevelWidth by mutableFloatStateOf(1.0f)
+    var bevelDepth by mutableFloatStateOf(1.0f)
+    var ior by mutableFloatStateOf(1.5f)
+    var dispersion by mutableFloatStateOf(0.35f)
+    var specular by mutableFloatStateOf(1.0f)
+    var fresnel by mutableFloatStateOf(0.6f)
+    var fluidStrength by mutableFloatStateOf(0.5f)
+    var tiltDegrees by mutableFloatStateOf(3.5f)
+    var shadowStrength by mutableFloatStateOf(0.35f)
+
+    fun applyDefault() {
+        bevelWidth = 1.0f
+        bevelDepth = 1.0f
+        ior = 1.5f
+        dispersion = 0.35f
+        specular = 1.0f
+        fresnel = 0.6f
+        fluidStrength = 0.5f
+        tiltDegrees = 3.5f
+        shadowStrength = 0.35f
+    }
+
+    fun applyClear() {
+        bevelWidth = 0.85f
+        bevelDepth = 0.8f
+        ior = 1.35f
+        dispersion = 0.25f
+        specular = 1.2f
+        fresnel = 0.75f
+        fluidStrength = 0.65f
+        tiltDegrees = 4.5f
+        shadowStrength = 0.22f
+    }
+
+    fun applyFrost() {
+        bevelWidth = 1.35f
+        bevelDepth = 0.6f
+        ior = 1.25f
+        dispersion = 0.12f
+        specular = 0.75f
+        fresnel = 0.45f
+        fluidStrength = 0.35f
+        tiltDegrees = 2.0f
+        shadowStrength = 0.42f
+    }
+
+    fun applyPrism() {
+        bevelWidth = 1.25f
+        bevelDepth = 1.45f
+        ior = 2.05f
+        dispersion = 0.9f
+        specular = 1.35f
+        fresnel = 0.85f
+        fluidStrength = 0.75f
+        tiltDegrees = 5.0f
+        shadowStrength = 0.4f
+    }
+
+    fun toJson(): String =
+        """{
+  "bevelWidth": $bevelWidth,
+  "bevelDepth": $bevelDepth,
+  "ior": $ior,
+  "dispersion": $dispersion,
+  "specular": $specular,
+  "fresnel": $fresnel,
+  "fluidStrength": $fluidStrength,
+  "tiltDegrees": $tiltDegrees,
+  "shadowStrength": $shadowStrength
+}"""
+}
+
+/**
+ * Elastic rubber-band resistance for slider/switch thumbs dragged past [min]..[max].
+ * Mirrors `desktopRust/src/effects.rs::rubber_band`.
+ */
+fun rubberBand(value: Float, min: Float, max: Float): Float =
+    when {
+        value < min -> {
+            val over = min - value
+            min - over / (1f + over * 0.12f)
+        }
+        value > max -> {
+            val over = value - max
+            max + over / (1f + over * 0.12f)
+        }
+        else -> value
+    }
+
+/**
  * Draws the liquid-glass effect with the same look as the legacy
  * `drawBackdropCustomShape`, plus an optional press response driven by
  * [interaction]: the surface scales up a touch, the refraction/blur deepen and a
@@ -391,9 +485,13 @@ fun Modifier.drawInteractiveGlass(
                 // top and bottom refraction never meet at the medial axis — that meeting point on
                 // a wide pill is what produced the dark horizontal seam. depthEffect is off to
                 // match the crisp Kyant demo look and avoid the radial discontinuity at the centre.
+                val iorScale = ((LiquidGlassConfig.ior - 1.0f) / 0.5f).coerceIn(0.25f, 2.6f)
+                val bevelH = LiquidGlassConfig.bevelWidth.coerceIn(0.4f, 2.2f)
+                val bevelD = (LiquidGlassConfig.bevelDepth * iorScale).coerceIn(0.3f, 2.8f)
+                val fluidBoost = press * (1f + LiquidGlassConfig.fluidStrength * 0.8f)
                 lens(
-                    lensHeight?.toPx() ?: (size.minDimension / 4f + 2f.dp.toPx() * press),
-                    lensAmount?.toPx() ?: (size.minDimension / 2f),
+                    (lensHeight?.toPx() ?: (size.minDimension / 4f)) * bevelH + 2f.dp.toPx() * fluidBoost,
+                    (lensAmount?.toPx() ?: (size.minDimension / 2f)) * bevelD.coerceAtMost(1.8f),
                     false,
                 )
             },
@@ -405,18 +503,45 @@ fun Modifier.drawInteractiveGlass(
                 // Stay "đục đen": darken more as the background brightens so the glass never washes
                 // out to white (shared by the bottom bar capsule, search FAB and detail-screen pills).
                 drawGlassVeil(isDark, lerp(minScrim, maxScrim, ((luminance() - 0.3f) / 0.5f).coerceIn(0f, 1f)))
+                // Subtle chromatic dispersion + Fresnel/specular rim overlay (matches glass_rim.wgsl).
+                val disp = LiquidGlassConfig.dispersion.coerceIn(0f, 1f)
+                val spec = LiquidGlassConfig.specular.coerceIn(0f, 2f)
+                val fres = LiquidGlassConfig.fresnel.coerceIn(0f, 1f)
+                if (spec > 0.01f && (disp > 0.01f || fres > 0.01f)) {
+                    val rimAlpha = (0.09f * spec * (0.45f + 0.55f * fres)).coerceIn(0f, 0.28f)
+                    val prismAlpha = (0.07f * disp * spec).coerceIn(0f, 0.18f)
+                    drawRect(
+                        brush =
+                            Brush.linearGradient(
+                                colors =
+                                    listOf(
+                                        Color.White.copy(alpha = rimAlpha),
+                                        Color(0xFFFF6B6B).copy(alpha = prismAlpha),
+                                        Color.Transparent,
+                                        Color(0xFF4CC9F0).copy(alpha = prismAlpha),
+                                        Color.White.copy(alpha = rimAlpha * 0.55f),
+                                    ),
+                                start = Offset.Zero,
+                                end = Offset(size.width, size.height),
+                            ),
+                        blendMode = BlendMode.Plus,
+                    )
+                }
                 val press = interaction?.pressProgress ?: 0f
                 if (press > 0f) {
+                    val fluid = LiquidGlassConfig.fluidStrength.coerceIn(0f, 1f)
+                    val reach = 1.1f + 0.65f * fluid
+                    val glowAlpha = (0.18f + 0.08f * fluid) * press
                     drawRect(
                         brush =
                             Brush.radialGradient(
                                 colors =
                                     listOf(
-                                        Color.White.copy(alpha = 0.18f * press),
+                                        Color.White.copy(alpha = glowAlpha),
                                         Color.Transparent,
                                     ),
                                 center = interaction?.touchPosition ?: Offset(size.width / 2f, size.height / 2f),
-                                radius = size.minDimension * 1.2f,
+                                radius = size.minDimension * reach,
                             ),
                         blendMode = BlendMode.Plus,
                     )
@@ -425,9 +550,22 @@ fun Modifier.drawInteractiveGlass(
             layerBlock =
                 if (interaction != null) {
                     {
-                        val scale = lerp(1f, pressedScale, interaction.pressProgress)
+                        val press = interaction.pressProgress
+                        val scale = lerp(1f, pressedScale, press)
                         scaleX = scale
                         scaleY = scale
+                        val maxTilt = LiquidGlassConfig.tiltDegrees.coerceIn(0f, 10f)
+                        val touch = interaction.touchPosition
+                        if (press > 0.001f && maxTilt > 0f && touch != null && size.width > 0f && size.height > 0f) {
+                            val nx = ((touch.x / size.width) * 2f - 1f).coerceIn(-1f, 1f)
+                            val ny = ((touch.y / size.height) * 2f - 1f).coerceIn(-1f, 1f)
+                            cameraDistance = 12f * density
+                            rotationY = nx * maxTilt * press
+                            rotationX = -ny * maxTilt * press
+                        } else {
+                            rotationX = 0f
+                            rotationY = 0f
+                        }
                     }
                 } else {
                     null

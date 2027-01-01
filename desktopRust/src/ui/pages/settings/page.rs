@@ -491,16 +491,32 @@ impl Render for SettingsPage {
                 window,
                 cx,
             );
+            // Velocity-based squash & stretch + subtle lift during tab transitions (LiquidGlassKit parity).
+            let travel = (target_y - indicator_y).abs();
+            let motion = (travel / (NAV_ITEM_H * 1.5)).clamp(0., 1.);
+            let stretch_h = NAV_ITEM_H + motion * 10.;
+            let squeeze_x = motion * 4.;
+            let lift_top = indicator_y - motion * 5.;
             let sliding_pill = div()
                 .absolute()
-                .left_0()
-                .right_0()
-                .top(px(indicator_y))
-                .h(px(NAV_ITEM_H))
-                .rounded(px(NAV_RADIUS))
+                .left(px(squeeze_x))
+                .right(px(squeeze_x))
+                .top(px(lift_top))
+                .h(px(stretch_h))
+                .rounded(px(NAV_RADIUS + motion * 2.))
                 .border_1()
-                .border_color(theme.scheme.primary.opacity(0.18 * indicator_alpha))
-                .bg(theme.scheme.primary_container.opacity(indicator_alpha));
+                .border_color(
+                    theme
+                        .scheme
+                        .primary
+                        .opacity((0.18 + motion * 0.22) * indicator_alpha),
+                )
+                .bg(
+                    theme
+                        .scheme
+                        .primary_container
+                        .opacity((1. - motion * 0.12) * indicator_alpha),
+                );
 
             let mut nav_items = div().w_full().flex().flex_col().gap(px(NAV_GAP));
             for cat in Category::ALL {

@@ -17,7 +17,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.maxrave.simpmusic"
+        applicationId = "com.enderdev.complicatedmusic"
         // Wear OS 3, the first with this Data Layer and Compose.
         minSdk = 30
         targetSdk = 36

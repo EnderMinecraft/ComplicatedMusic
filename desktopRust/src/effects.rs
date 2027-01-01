@@ -61,6 +61,122 @@ pub fn bar_tinted(tint: Hsla, alpha: f32, opacity: f32) -> Div {
         .opacity(opacity)
 }
 
+/// Unified Liquid Glass optical & interaction parameters (parity with composeApp `LiquidGlassConfig`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LiquidGlassConfig {
+    pub bevel_width: f32,
+    pub bevel_depth: f32,
+    pub ior: f32,
+    pub dispersion: f32,
+    pub specular: f32,
+    pub fresnel: f32,
+    pub fluid_strength: f32,
+    pub tilt_degrees: f32,
+    pub shadow_strength: f32,
+}
+
+impl Global for LiquidGlassConfig {}
+
+impl Default for LiquidGlassConfig {
+    fn default() -> Self {
+        Self::preset_default()
+    }
+}
+
+impl LiquidGlassConfig {
+    pub fn preset_default() -> Self {
+        Self {
+            bevel_width: 1.0,
+            bevel_depth: 1.0,
+            ior: 1.5,
+            dispersion: 0.35,
+            specular: 1.0,
+            fresnel: 0.6,
+            fluid_strength: 0.5,
+            tilt_degrees: 3.5,
+            shadow_strength: 0.35,
+        }
+    }
+
+    pub fn preset_clear() -> Self {
+        Self {
+            bevel_width: 0.85,
+            bevel_depth: 0.8,
+            ior: 1.35,
+            dispersion: 0.25,
+            specular: 1.2,
+            fresnel: 0.75,
+            fluid_strength: 0.65,
+            tilt_degrees: 4.5,
+            shadow_strength: 0.22,
+        }
+    }
+
+    pub fn preset_frost() -> Self {
+        Self {
+            bevel_width: 1.35,
+            bevel_depth: 0.6,
+            ior: 1.25,
+            dispersion: 0.12,
+            specular: 0.75,
+            fresnel: 0.45,
+            fluid_strength: 0.35,
+            tilt_degrees: 2.0,
+            shadow_strength: 0.42,
+        }
+    }
+
+    pub fn preset_prism() -> Self {
+        Self {
+            bevel_width: 1.25,
+            bevel_depth: 1.45,
+            ior: 2.05,
+            dispersion: 0.9,
+            specular: 1.35,
+            fresnel: 0.85,
+            fluid_strength: 0.75,
+            tilt_degrees: 5.0,
+            shadow_strength: 0.4,
+        }
+    }
+
+    pub fn current(cx: &App) -> Self {
+        cx.try_global::<Self>().copied().unwrap_or_default()
+    }
+
+    pub fn set(cfg: Self, cx: &mut App) {
+        cx.set_global(cfg);
+    }
+
+    pub fn to_json(&self) -> String {
+        format!(
+            "{{\n  \"bevelWidth\": {:.2},\n  \"bevelDepth\": {:.2},\n  \"ior\": {:.2},\n  \"dispersion\": {:.2},\n  \"specular\": {:.2},\n  \"fresnel\": {:.2},\n  \"fluidStrength\": {:.2},\n  \"tiltDegrees\": {:.2},\n  \"shadowStrength\": {:.2}\n}}",
+            self.bevel_width,
+            self.bevel_depth,
+            self.ior,
+            self.dispersion,
+            self.specular,
+            self.fresnel,
+            self.fluid_strength,
+            self.tilt_degrees,
+            self.shadow_strength,
+        )
+    }
+}
+
+/// Elastic rubber-band resistance for slider/switch thumbs dragged past `[min, max]`.
+pub fn rubber_band(value: f32, min: f32, max: f32) -> f32 {
+    if value < min {
+        let over = min - value;
+        min - over / (1. + over * 0.12)
+    } else if value > max {
+        let over = value - max;
+        max + over / (1. + over * 0.12)
+    } else {
+        value
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub enum Glass {
     Control,
@@ -86,7 +202,15 @@ struct Press {
 }
 
 pub fn glass(surface: Div, kind: Glass, theme: &Theme, radius: f32) -> Div {
-    draw_glass(surface, kind, theme, radius, Press::default(), 1.)
+    draw_glass(
+        surface,
+        kind,
+        theme,
+        radius,
+        Press::default(),
+        1.,
+        LiquidGlassConfig::default(),
+    )
 }
 
 fn draw_glass(
@@ -96,6 +220,7 @@ fn draw_glass(
     radius: f32,
     press: Press,
     rim: f32,
+    cfg: LiquidGlassConfig,
 ) -> Div {
     let sheet = matches!(kind, Glass::Sheet);
     let capsule = matches!(kind, Glass::Capsule);
@@ -139,15 +264,19 @@ fn draw_glass(
     let veil = base * mix(1., 0.3, clear);
     let white: Hsla = rgb(0xffffff).into();
     // LiquidGlassContainer.kt:394 and, for a sheet, ModalBottomSheet.kt:2149.
+    let ior_scale = ((cfg.ior - 1.0) / 0.5).clamp(0.25, 2.6);
+    let bevel_h = cfg.bevel_width.clamp(0.4, 2.2);
+    let bevel_d = (cfg.bevel_depth * ior_scale).clamp(0.3, 2.8);
+    let fluid_boost = press.progress * (1. + cfg.fluid_strength * 0.8);
     let lens = if sheet {
         BackdropLens {
-            height: (0., px(12.)),
-            amount: (0., px(24.)),
+            height: (0., px(12. * bevel_h)),
+            amount: (0., px(24. * bevel_d)),
         }
     } else {
         BackdropLens {
-            height: (0.25, px(2. * press.progress)),
-            amount: (0.5, px(0.)),
+            height: ((0.25 * bevel_h).clamp(0.1, 0.45), px(2. * fluid_boost)),
+            amount: ((0.5 * bevel_d).clamp(0.15, 0.95), px(0.)),
         }
     };
     let surface = surface
@@ -166,16 +295,29 @@ fn draw_glass(
     } else {
         1.
     };
-    let inner_shadow = sheet.then(|| sheet_edge(radius, if theme.dark { 0.35 } else { 0.12 }));
-    let glow = (press.progress > 0.).then(|| press_glow(radius, press));
+    let shadow_alpha = if theme.dark {
+        cfg.shadow_strength.clamp(0., 0.8)
+    } else {
+        (cfg.shadow_strength * 0.35).clamp(0., 0.35)
+    };
+    let inner_shadow = sheet.then(|| sheet_edge(radius, shadow_alpha));
+    let glow = (press.progress > 0.).then(|| press_glow(radius, press, cfg.fluid_strength));
     let surface = surface
         .children(inner_shadow)
         .children(glow)
-        .child(rim_light(radius, width, rim));
+        .child(rim_light(
+            radius,
+            width * cfg.bevel_width.clamp(0.5, 2.0),
+            rim * cfg.specular.clamp(0., 2.0),
+            cfg.dispersion.clamp(0., 1.0),
+            cfg.fresnel.clamp(0., 1.0),
+        ));
     if press.progress == 0. {
         surface
     } else {
-        surface.layer_scale(1. + press.progress * if capsule { 0.04 } else { 0.12 })
+        let tilt_bump = (cfg.tilt_degrees / 10.).clamp(0., 0.5) * 0.025;
+        let scale = if capsule { 0.04 } else { 0.12 } + tilt_bump;
+        surface.layer_scale(1. + press.progress * scale)
     }
 }
 
@@ -192,13 +334,17 @@ fn mix(a: f32, b: f32, t: f32) -> f32 {
 
 /// Light from the top left on the rim of a pane, which comes through at the bottom right too: `Highlight(width)` of
 /// Kyant's Backdrop.
-fn rim_light(radius: f32, width: f32, strength: f32) -> Div {
+fn rim_light(radius: f32, width: f32, strength: f32, dispersion: f32, fresnel: f32) -> Div {
     overlay().child(
         canvas(
             |_, _, _| {},
             move |bounds, (), window, _| {
                 if let Some(shader) = RIM.as_ref() {
-                    let light = ShaderInstance::default().param(0, width).param(1, strength);
+                    let light = ShaderInstance::default()
+                        .param(0, width)
+                        .param(1, strength)
+                        .param(2, dispersion)
+                        .param(3, fresnel);
                     window.paint_shader(bounds, Corners::all(px(radius)), shader, light);
                 }
             },
@@ -247,12 +393,14 @@ thread_local! {
     }))]));
 }
 
-fn press_glow(radius: f32, press: Press) -> Div {
-    overlay().opacity(0.18 * press.progress.min(1.)).child(
+fn press_glow(radius: f32, press: Press, fluid_strength: f32) -> Div {
+    let opacity = (0.18 + 0.08 * fluid_strength.clamp(0., 1.)) * press.progress.min(1.);
+    overlay().opacity(opacity).child(
         canvas(
             |_, _, _| {},
             move |bounds, (), window, _| {
-                let radius_of_glow = bounds.size.width.min(bounds.size.height) * 1.2;
+                let reach = 1.1 + 0.65 * fluid_strength.clamp(0., 1.);
+                let radius_of_glow = bounds.size.width.min(bounds.size.height) * reach;
                 let center = press.point.unwrap_or(bounds.center());
                 let spread = Bounds::new(
                     center - point(radius_of_glow, radius_of_glow),
@@ -423,6 +571,7 @@ impl ControlInteraction {
         } else {
             0.
         };
+        let cfg = LiquidGlassConfig::current(cx);
         draw_glass(
             surface,
             kind,
@@ -430,6 +579,7 @@ impl ControlInteraction {
             radius,
             Press { progress, point },
             rim,
+            cfg,
         )
     }
 
@@ -472,7 +622,7 @@ impl ControlInteraction {
                 progress: (layer / 0.045).clamp(0., 1.) * 0.45,
                 point: cursor_at,
             };
-            painted.child(press_glow(0., spot))
+            painted.child(press_glow(0., spot, LiquidGlassConfig::current(cx).fluid_strength))
         } else {
             painted
         }

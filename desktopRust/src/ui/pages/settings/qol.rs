@@ -27,6 +27,7 @@ use crate::{
         setting::{SettingGroup, SettingItem},
         text::Text as UiText,
     },
+    effects::LiquidGlassConfig,
     theme::{Theme, css, typography::Role},
     ui::session,
 };
@@ -273,6 +274,79 @@ pub fn qol(rows: &Rows, cx: &App) -> SettingGroup {
                             })
                             .child(UiText::new("Export").role(Role::LabelSmall).color(btn_ink)),
                     ),
+            )
+        })
+        .row({
+            let scheme = &Theme::current(cx).scheme;
+            let btn_bg = scheme.surface_container_highest;
+            let btn_ink = scheme.on_surface;
+            let active_cfg = LiquidGlassConfig::current(cx);
+            let preset_btn = |id: &'static str, label: &'static str, preset: LiquidGlassConfig| {
+                let page_p = rows.page.clone();
+                let selected = active_cfg == preset;
+                let bg = if selected {
+                    scheme.primary_container
+                } else {
+                    btn_bg
+                };
+                let ink = if selected {
+                    scheme.on_primary_container
+                } else {
+                    btn_ink
+                };
+                div()
+                    .id(id)
+                    .cursor_pointer()
+                    .px(px(9.))
+                    .py(px(5.))
+                    .rounded(px(8.))
+                    .bg(bg)
+                    .hover(|s| s.opacity(0.85))
+                    .on_click(move |_, _, cx| {
+                        cx.stop_propagation();
+                        LiquidGlassConfig::set(preset, cx);
+                        session::toast(format!("Liquid Glass: {label}"), cx);
+                        let _ = page_p.update(cx, |_, cx| cx.notify());
+                    })
+                    .child(UiText::new(label).role(Role::LabelSmall).color(ink))
+            };
+            let copy_json = div()
+                .id("qol-glass-copy")
+                .cursor_pointer()
+                .px(px(9.))
+                .py(px(5.))
+                .rounded(px(8.))
+                .bg(btn_bg)
+                .hover(|s| s.opacity(0.85))
+                .on_click(|_, _, cx| {
+                    cx.stop_propagation();
+                    let json = LiquidGlassConfig::current(cx).to_json();
+                    cx.write_to_clipboard(ClipboardItem::new_string(json));
+                    session::toast("Copied Liquid Glass JSON", cx);
+                })
+                .child(UiText::new("Copy JSON").role(Role::LabelSmall).color(btn_ink));
+            SettingItem::new(
+                "qol-glass-presets",
+                "Liquid Glass presets",
+                format!(
+                    "IOR {:.2} · Bevel {:.2}/{:.2} · Dispersion {:.2}",
+                    active_cfg.ior,
+                    active_cfg.bevel_width,
+                    active_cfg.bevel_depth,
+                    active_cfg.dispersion,
+                ),
+            )
+            .small_subtitle()
+            .trailing(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(5.))
+                    .child(preset_btn("qol-glass-default", "Default", LiquidGlassConfig::preset_default()))
+                    .child(preset_btn("qol-glass-clear", "Clear", LiquidGlassConfig::preset_clear()))
+                    .child(preset_btn("qol-glass-frost", "Frost", LiquidGlassConfig::preset_frost()))
+                    .child(preset_btn("qol-glass-prism", "Prism", LiquidGlassConfig::preset_prism()))
+                    .child(copy_json),
             )
         })
 }
