@@ -1,27 +1,15 @@
-<div align="center"> <img src="https://raw.githubusercontent.com/maxrave-dev/SimpMusic/dev/fastlane/metadata/android/en-US/images/featureGraphic.png"> <h1>ComplicatedMusic</h1> A FOSS YouTube Music client for Android, iOS and Desktop with many features from<br>Spotify, SponsorBlock, ReturnYouTubeDislike using Compose Multiplatform to develop.<br><sub>Based on <a href="https://github.com/maxrave-dev/SimpMusic">SimpMusic</a> by maxrave-dev.</sub>\
+<div align="center"><h1>ComplicatedMusic</h1> A FOSS YouTube Music client for Android, iOS and Desktop with many features from<br>Spotify, SponsorBlock, ReturnYouTubeDislike using Compose Multiplatform to develop.<br><sub>Based on <a href="https://github.com/maxrave-dev/SimpMusic"></a> by maxrave-dev.</sub>
+<h3>ComplicatedMusic is now available on iOS</h3>
+<a href="https://github.com/EnderMinecraft/ComplicatedMusic/releases"><img src="https://img.shields.io/github/v/release/EnderMinecraft/ComplicatedMusic"></a> <a href="https://github.com/EnderMinecraft/ComplicatedMusic/releases"><img src="https://img.shields.io/github/downloads/EnderMinecraft/ComplicatedMusic/total"></a>
+<br> <h4>Download</h4> <a href="https://github.com/EnderMinecraft/ComplicatedMusic/releases"><img src="https://raw.githubusercontent.com/NeoApplications/Neo-Backup/034b226cea5c1b30eb4f6a6f313e4dadcbb0ece4/badge_github.png" width="200"></a> <br><sub>On vivo phones, install <code>ComplicatedMusic-full-vivo-\*.apk</code> from <a href="https://github.com/EnderMinecraft/ComplicatedMusic/releases">Releases</a> for Origin Island and the music widget. It installs as a separate app and can't sit next to Spotify.</sub>
+<h4>Nightly Build</h4> <a href="https://github.com/EnderMinecraft/ComplicatedMusic/actions"><img src="https://github.com/EnderMinecraft/ComplicatedMusic/actions/workflows/android.yml/badge.svg"></a><br/> <a href="https://github.com/EnderMinecraft/ComplicatedMusic/actions"><img src="https://raw.githubusercontent.com/NeoApplications/Neo-Backup/034b226cea5c1b30eb4f6a6f313e4dadcbb0ece4/badge_github.png" width="200"></a> <br>
 <br>
-
-<h3>ComplicatedMusic is now available on iOS</h3>\
-<br>
-
-<a href="https://github.com/maxrave-dev/SimpMusic/releases"><img src="https://img.shields.io/github/v/release/maxrave-dev/SimpMusic"></a> <a href="https://github.com/maxrave-dev/SimpMusic/releases"><img src="https://img.shields.io/github/downloads/maxrave-dev/SimpMusic/total"></a> <br> <br> <a href="https://trendshift.io/repositories/13482" target="\_blank"><img src="https://trendshift.io/api/badge/repositories/13482" alt="maxrave-dev%2FSimpMusic | Trendshift" style="width: 250px; height: 55px;" width="250" height="55"/></a>\
-<br>
-
-<br>
-
-<a href="https://www.producthunt.com/products/simpmusic/reviews?utm_source=badge-product_rating&utm_medium=badge&utm_source=badge-simpmusic" target="\_blank"><img src="https://api.producthunt.com/widgets/embed-image/v1/product_rating.svg?product_id=903836&theme=dark" alt="SimpMusic - A&#0032;FOSS&#0032;YouTube&#0032;Music&#0032;client&#0032;for&#0032;Android&#0032;with&#0032;many&#0032;features | Product Hunt" style="width: 242px; height: 108px;" width="242" height="108" /></a>\
-<br> <h4>Download</h4> <a href="https://apt.izzysoft.de/packages/com.maxrave.simpmusic/"><img src="https://gitlab.com/IzzyOnDroid/repo/-/raw/master/assets/IzzyOnDroid.png" width="200"></a> <a href="https://f-droid.org/en/packages/com.maxrave.simpmusic/"><img src="https://fdroid.gitlab.io/artwork/badge/get-it-on.png" width="200"></a> <a href="https://www.openapk.net/simpmusic/com.maxrave.simpmusic/"><img src="https://www.openapk.net/images/openapk-badge.png" width="200"></a> <a href="https://github.com/maxrave-dev/SimpMusic/releases"><img src="https://raw.githubusercontent.com/NeoApplications/Neo-Backup/034b226cea5c1b30eb4f6a6f313e4dadcbb0ece4/badge_github.png" width="200"></a> <br><sub>On vivo phones, install <code>SimpMusic-full-vivo-\*.apk</code> from <a href="https://github.com/maxrave-dev/SimpMusic/releases">Releases</a> for Origin Island and the music widget. It installs as a separate app and can't sit next to Spotify.</sub>\
-<h4>Nightly Build</h4> <a href="https://www.simpmusic.org/download/nightly"><img src="https://github.com/maxrave-dev/SimpMusic/actions/workflows/android.yml/badge.svg"></a><br/> <a href="https://www.simpmusic.org/download/nightly"><img src="https://raw.githubusercontent.com/NeoApplications/Neo-Backup/034b226cea5c1b30eb4f6a6f313e4dadcbb0ece4/badge_github.png" width="200"></a> <br>\
-<br>
-
-<a href="https://apps.apple.com/app/id6813831686"><img src="https://github.com/maxrave-dev/SimpMusic/blob/dev/asset/kaout-banner.png?raw=true" alt="kaout: karaoke out of anything playing, from the maker of SimpMusic" width="800"></a>\
 </div>
 
-> [kotlin-footguns](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2Fmaxrave-dev%2Fkotlin-footguns) — the Kotlin, Compose Multiplatform and desktop JVM traps this project ran into the hard way. Star it if it saves you a night.
 
 ## Help & feedback
 
-[Discord](https://www.google.com/search?q=https%3A%2F%2Fdiscord.gg%2FRq5tWVM9Hg) · [GitHub Issues](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2Fmaxrave-dev%2FSimpMusic%2Fissues) · [Reddit](https://www.google.com/search?q=https%3A%2F%2Fwww.reddit.com%2Fr%2Fsimpmusic_app%2F)
+[GitHub Issues](https://github.com/EnderMinecraft/ComplicatedMusic/issues)
 
 In the app, open **Help & feedback** from the Home profile menu or at the top of Settings.
 
@@ -54,7 +42,7 @@ In the app, open **Help & feedback** from the Home profile menu or at the top of
 * Browsing Home, Charts, Podcast, Moods & Genre with YouTube Music data at high speed
 * Search everything on YouTube
 * Spotify Canvas and Animated Album Art supported
-* Power your experience with SimpMusic Chart (https://chart.simpmusic.org/)
+* Power your experience with SimpMusic Chart (https://chart.SimpMusic.org/)
 * Play 1080p video option with subtitle
 * Play YouTube Music live stations
 * AI song suggestions and an AI reading of your music taste
@@ -85,26 +73,26 @@ In the app, open **Help & feedback** from the Home profile menu or at the top of
 
 ## Screenshots
 
-<p align="center">\
-<img src="https://github.com/maxrave-dev/SimpMusic/blob/dev/asset/screenshot/01.png?raw=true" width="200" />\
-<img src="https://github.com/maxrave-dev/SimpMusic/blob/dev/asset/screenshot/02.png?raw=true" width="200" />\
-<img src="https://github.com/maxrave-dev/SimpMusic/blob/dev/asset/screenshot/03.png?raw=true" width="200" />\
-<img src="https://github.com/maxrave-dev/SimpMusic/blob/dev/asset/screenshot/04.png?raw=true" width="200" /> </p> <p align="center">\
-<img src="https://github.com/maxrave-dev/SimpMusic/blob/dev/asset/screenshot/05.png?raw=true" width="200" />\
-<img src="https://github.com/maxrave-dev/SimpMusic/blob/dev/asset/screenshot/06.png?raw=true" width="200" />\
-<img src="https://github.com/maxrave-dev/SimpMusic/blob/dev/asset/screenshot/07.png?raw=true" width="200" />\
-<img src="https://github.com/maxrave-dev/SimpMusic/blob/dev/asset/screenshot/08.png?raw=true" width="200" /> </p> <p align="center">\
-<img src="https://github.com/maxrave-dev/SimpMusic/blob/dev/asset/screenshot/09.png?raw=true" width="200" />\
-<img src="https://github.com/maxrave-dev/SimpMusic/blob/dev/asset/screenshot/10.png?raw=true" width="200" />\
-<img src="https://github.com/maxrave-dev/SimpMusic/blob/dev/asset/screenshot/11.png?raw=true" width="200" />\
-<img src="https://github.com/maxrave-dev/SimpMusic/blob/dev/asset/screenshot/12.png?raw=true" width="200" /> </p> <p align="center">\
-<img src="https://github.com/maxrave-dev/SimpMusic/blob/dev/asset/screenshot/13.png?raw=true" width="200" />\
-<img src="https://github.com/maxrave-dev/SimpMusic/blob/dev/asset/screenshot/14.png?raw=true" width="200" />\
-<img src="https://github.com/maxrave-dev/SimpMusic/blob/dev/asset/screenshot/15.png?raw=true" width="200" />\
-<img src="https://github.com/maxrave-dev/SimpMusic/blob/dev/asset/screenshot/16.png?raw=true" width="200" /> </p> <p align="center">\
-<img src="https://github.com/maxrave-dev/SimpMusic/blob/dev/asset/screenshot/17.png?raw=true" width="200" />\
-<img src="https://github.com/maxrave-dev/SimpMusic/blob/dev/asset/screenshot/18.png?raw=true" width="200" /> </p> <p align="center">\
-<img src="https://github.com/maxrave-dev/SimpMusic/blob/dev/asset/screenshot/19.png?raw=true" width="800" /> </p>
+<p align="center">
+<img src="https://github.com/EnderMinecraft/ComplicatedMusic/blob/dev/asset/screenshot/01.png?raw=true" width="200" />
+<img src="https://github.com/EnderMinecraft/ComplicatedMusic/blob/dev/asset/screenshot/02.png?raw=true" width="200" />
+<img src="https://github.com/EnderMinecraft/ComplicatedMusic/blob/dev/asset/screenshot/03.png?raw=true" width="200" />
+<img src="https://github.com/EnderMinecraft/ComplicatedMusic/blob/dev/asset/screenshot/04.png?raw=true" width="200" /> </p> <p align="center">
+<img src="https://github.com/EnderMinecraft/ComplicatedMusic/blob/dev/asset/screenshot/05.png?raw=true" width="200" />
+<img src="https://github.com/EnderMinecraft/ComplicatedMusic/blob/dev/asset/screenshot/06.png?raw=true" width="200" />
+<img src="https://github.com/EnderMinecraft/ComplicatedMusic/blob/dev/asset/screenshot/07.png?raw=true" width="200" />
+<img src="https://github.com/EnderMinecraft/ComplicatedMusic/blob/dev/asset/screenshot/08.png?raw=true" width="200" /> </p> <p align="center">
+<img src="https://github.com/EnderMinecraft/ComplicatedMusic/blob/dev/asset/screenshot/09.png?raw=true" width="200" />
+<img src="https://github.com/EnderMinecraft/ComplicatedMusic/blob/dev/asset/screenshot/10.png?raw=true" width="200" />
+<img src="https://github.com/EnderMinecraft/ComplicatedMusic/blob/dev/asset/screenshot/11.png?raw=true" width="200" />
+<img src="https://github.com/EnderMinecraft/ComplicatedMusic/blob/dev/asset/screenshot/12.png?raw=true" width="200" /> </p> <p align="center">
+<img src="https://github.com/EnderMinecraft/ComplicatedMusic/blob/dev/asset/screenshot/13.png?raw=true" width="200" />
+<img src="https://github.com/EnderMinecraft/ComplicatedMusic/blob/dev/asset/screenshot/14.png?raw=true" width="200" />
+<img src="https://github.com/EnderMinecraft/ComplicatedMusic/blob/dev/asset/screenshot/15.png?raw=true" width="200" />
+<img src="https://github.com/EnderMinecraft/ComplicatedMusic/blob/dev/asset/screenshot/16.png?raw=true" width="200" /> </p> <p align="center">
+<img src="https://github.com/EnderMinecraft/ComplicatedMusic/blob/dev/asset/screenshot/17.png?raw=true" width="200" />
+<img src="https://github.com/EnderMinecraft/ComplicatedMusic/blob/dev/asset/screenshot/18.png?raw=true" width="200" /> </p> <p align="center">
+<img src="https://github.com/EnderMinecraft/ComplicatedMusic/blob/dev/asset/screenshot/19.png?raw=true" width="800" /> </p>
 
 #### More [screenshots](https://www.google.com/search?q=https%3A%2F%2Fphotos.app.goo.gl%2FAbieoXG5ctDrpwzp7) here.
 
@@ -149,7 +137,7 @@ Last.fm and the Discord login need the app's own API keys, which only the offici
 * For macOS (macOS 15 or newer): Download the file with extension `.dmg`.
 * For Linux: Download the file with extension `.AppImage` (all Linux distributions)
 
-### Log in guide: https://www.simpmusic.org/blogs/en/how-to-log-in-on-desktop-app
+### Log in guide: https://www.SimpMusic.org/blogs/en/how-to-log-in-on-desktop-app
 
 #### Discord: log in from Settings on Discord's own page in your browser, no token needed
 
@@ -162,12 +150,12 @@ Please report issues on our Discord server if you find any bugs.
 
 ## iOS app
 
-* Download `SimpMusic-*-unsigned.ipa` from [Releases](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2Fmaxrave-dev%2FSimpMusic%2Freleases). Requires iOS 16 or newer.
+* Download `SimpMusic-*-unsigned.ipa` from [Releases](https://github.com/EnderMinecraft/ComplicatedMusic/releases). Requires iOS 16 or newer.
 * The IPA is not signed: sign and install it with an IPA signer such as Feather or ESign, using your own certificate.
 
 ## Translation
 
-[Crowdin](https://www.google.com/search?q=https%3A%2F%2Fcrowdin.com%2Fproject%2Fsimpmusic) <br/> You can help me translate this app into your language by using Crowdin [SimpMusic on Crowdin](https://www.google.com/search?q=https%3A%2F%2Fcrowdin.com%2Fproject%2Fsimpmusic)
+[Crowdin](https://www.google.com/search?q=https%3A%2F%2Fcrowdin.com%2Fproject%2FSimpMusic) <br/> You can help me translate this app into your language by using Crowdin [SimpMusic on Crowdin](https://www.google.com/search?q=https%3A%2F%2Fcrowdin.com%2Fproject%2FSimpMusic)
 
 #### Special thanks to all translators on Crowdin ❤️
 
@@ -194,19 +182,19 @@ Contributions are welcome — the full guide lives in [CONTRIBUTING.md](https://
    * Unattended agent submissions (Jules, Devin, and friends) are **closed automatically** by the triage bot, on sight.
    * Commits carrying AI co-author trailers (`Co-Authored-By: Claude/Copilot/…`) or "Generated with …" markers are rejected the same way — squash them out first.
    * Repeat offenders are blocked.
-4. **Translations** go through [Crowdin](https://www.google.com/search?q=https%3A%2F%2Fcrowdin.com%2Fproject%2Fsimpmusic), never PRs editing the string files directly.
+4. **Translations** go through [Crowdin](https://www.google.com/search?q=https%3A%2F%2Fcrowdin.com%2Fproject%2FSimpMusic), never PRs editing the string files directly.
 
 See our [CODE OF CONDUCT](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2Fmaxrave-dev%2FSimpMusic%2Fblob%2Fmain%2FCODE_OF_CONDUCT.md). Thanks for all my contributors:
 
-<a href="https://github.com/maxrave-dev/SimpMusic/graphs/contributors">\
-<img src="https://contrib.rocks/image?repo=maxrave-dev/SimpMusic" />\
+<a href="https://github.com/maxrave-dev/SimpMusic/graphs/contributors">
+<img src="https://contrib.rocks/image?repo=maxrave-dev/SimpMusic" />
 </a>
 
 ## License
 
-SimpMusic is licensed under [GPL-3.0](https://www.google.com/search?q=LICENSE) with additional terms under section 7:
+ComplicatedMusic is licensed under [GPL-3.0](https://www.google.com/search?q=LICENSE) with additional terms under section 7:
 
-* Any app that includes SimpMusic code must be open source under GPL-3.0, with its full source code.
+* Any app that includes ComplicatedMusic code must be open source under GPL-3.0, with its full source code.
 * Keep the copyright notices and show "Based on SimpMusic by maxrave-dev" in your app's About or Credits screen.
 * Use a different name, application ID and icon; the SimpMusic name and logo are not licensed.
 * Do not use SimpMusic code to train AI models.
@@ -243,51 +231,19 @@ This project is following clean architecture and MVVM pattern (in UI, app module
 
 ### Dependencies graph
 
-<p float="left">\
-<img src="https://github.com/maxrave-dev/SimpMusic/blob/dev/asset/dependencies_graph.svg?raw=true" width="800">\
+<p float="left">
+<img src="https://github.com/maxrave-dev/SimpMusic/blob/dev/asset/dependencies_graph.svg?raw=true" width="800">
 </p>
 
 ## Support & Donations
 
 #### Special thanks to all supporter ❤️
 
-<div align="left">\
-<a href="https://simpmusic.org/"><img alt="Visit the website" height="50" src="https://cdn.jsdelivr.net/npm/@intergrav/devins-badges@3/assets/cozy/documentation/website_vector.svg"></a> &nbsp; <a href="https://discord.gg/Rq5tWVM9Hg"><img alt="Discord Server" height="50" src="https://cdn.jsdelivr.net/npm/@intergrav/devins-badges@3/assets/cozy/social/discord-plural_vector.svg"></a> &nbsp; <br> <a href="https://www.buymeacoffee.com/maxrave"><img alt="Buy me a Coffee" height="50" src="https://cdn.jsdelivr.net/npm/@intergrav/devins-badges@3/assets/cozy/donate/buymeacoffee-singular_vector.svg"></a> &nbsp; <a href="https://liberapay.com/maxrave/"><img alt="liberapay" height="50" src="https://raw.githubusercontent.com/liberapay/liberapay.com/master/www/assets/liberapay/logo-v2_black-on-yellow.svg"></a> </div>
-
-### MOMO or Vietnamese banking
-
-<p float="left">\
-<img src="https://github.com/maxrave-dev/SimpMusic/blob/dev/asset/52770992.jpg?raw=true" width="300">\
-</p>
-
-## SimpMusic is sponsored by:
-
-<br />\
-<a href="https://crowdin.com">\
-<img src="https://support.crowdin.com/assets/logos/plate/png/crowdin-logo-with-plate.png" width="300"/>\
-</a>\
-<br>
-
-<a href="https://sentry.io">\
-<img src="https://github.com/maxrave-dev/SimpMusic/blob/dev/asset/sentry.svg?raw=true" width="300"/>\
-</a>\
-<br>
-
-<br>
-
 Crowdin and Sentry both have a free enterprise plan for Open-source projects. Follow the URLs:
 
 * [Open Source License Request Form | Crowdin](https://www.google.com/search?q=https%3A%2F%2Fcrowdin.com%2Fpage%2Fopen-source-project-setup-request)
 * [Sentry for Open Source | Sentry](https://www.google.com/search?q=https%3A%2F%2Fsentry.io%2Ffor%2Fopen-source%2F)
 
-## Past sponsored:
-
-<br />\
-<a href="https://vercel.com/oss">\
-<img alt="Vercel OSS Program" src="https://vercel.com/oss/program-badge.svg" />\
-</a>\
-<br />\
-<br />
 
 Check out the Vercel open-source program:
 
