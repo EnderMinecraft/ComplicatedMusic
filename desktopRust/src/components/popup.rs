@@ -138,7 +138,7 @@ impl RenderOnce for VolumePopup {
             })
         };
         let wrapper = div()
-            .id(self.id)
+            .id(self.id.clone())
             .test_support()
             .relative()
             .flex()
