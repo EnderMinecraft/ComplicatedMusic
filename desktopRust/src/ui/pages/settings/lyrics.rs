@@ -33,7 +33,13 @@ use crate::{
         self,
         settings::{AiChoice, AiUser},
     },
-    components::setting::{SettingGroup, SettingItem, words},
+    components::{
+        effect_controls::{CARD_INSET, EffectCard, EffectSlider, caption},
+        lyrics::page::StageAnimConfig,
+        setting::{SettingGroup, SettingItem, words},
+        text::Text as UiText,
+    },
+    theme::{Theme, typography::Role},
     models::settings::{LyricsSource, Settings, Text, keys},
     t, tn,
     ui::{
@@ -41,7 +47,7 @@ use crate::{
         session,
     },
 };
-use gpui_kit::*;
+use gpui_kit::{prelude::*, *};
 
 const KILO: &str = "kilo";
 /// Apple's model on this Mac. The server offers it only where there is one.
@@ -156,8 +162,223 @@ fn email(value: &str) -> bool {
     value.is_empty() || value.contains('@')
 }
 
-pub fn lyrics(rows: &Rows) -> SettingGroup {
+#[derive(Clone, Copy, Default)]
+struct StageAnimOpen(bool);
+impl Global for StageAnimOpen {}
+
+fn stage_anim_card(rows: &Rows, cx: &App) -> impl IntoElement + use<> {
+    let cfg = StageAnimConfig::current(cx);
+    let width = rows.width - CARD_INSET;
+    let page = rows.page.clone();
+    let refresh = move |cx: &mut App, p: &WeakEntity<super::page::SettingsPage>| {
+        let _ = p.update(cx, |_, cx| cx.notify());
+    };
+    let slider = |id: &'static str,
+                  label: &'static str,
+                  value: f32,
+                  range: (f32, f32),
+                  fmt: fn(f32) -> String,
+                  apply: fn(&mut StageAnimConfig, f32)| {
+        let p = page.clone();
+        EffectSlider::new(id, value, range, width, move |v, _, cx| {
+            StageAnimConfig::update(cx, |c| apply(c, v));
+            refresh(cx, &p);
+        })
+        .label(label)
+        .readout(fmt)
+        .left_to_right()
+    };
+    let reset_page = page.clone();
+    let scheme = &Theme::current(cx).scheme;
+    let reset_bg = scheme.surface_container_highest;
+    let reset_ink = scheme.on_surface;
+
+    EffectCard::new([
+        caption("Saved locally on this PC. Adjusts the alternate Stage fullscreen layout.", cx)
+            .into_any_element(),
+        div().h(px(10.)).into_any_element(),
+        slider(
+            "stage-anim-duration",
+            "Crossfade duration",
+            cfg.duration_ms as f32,
+            (150., 2000.),
+            |v| format!("{} ms", v.round() as u32),
+            |c, v| c.duration_ms = v.round() as u32,
+        )
+        .into_any_element(),
+        slider(
+            "stage-anim-single",
+            "Single cover size",
+            cfg.single_side,
+            (160., 380.),
+            |v| format!("{} px", v.round() as i32),
+            |c, v| c.single_side = v.round(),
+        )
+        .into_any_element(),
+        slider(
+            "stage-anim-dual",
+            "Dual cover size",
+            cfg.dual_side,
+            (112., 260.),
+            |v| format!("{} px", v.round() as i32),
+            |c, v| c.dual_side = v.round(),
+        )
+        .into_any_element(),
+        slider(
+            "stage-anim-bridge",
+            "Particle bridge width",
+            cfg.bridge_width,
+            (32., 180.),
+            |v| format!("{} px", v.round() as i32),
+            |c, v| c.bridge_width = v.round(),
+        )
+        .into_any_element(),
+        slider(
+            "stage-anim-in-dx",
+            "Fly-in offset X",
+            cfg.in_dx,
+            (-120., 160.),
+            |v| format!("{} px", v.round() as i32),
+            |c, v| c.in_dx = v.round(),
+        )
+        .into_any_element(),
+        slider(
+            "stage-anim-in-dy",
+            "Fly-in offset Y",
+            cfg.in_dy,
+            (-120., 120.),
+            |v| format!("{} px", v.round() as i32),
+            |c, v| c.in_dy = v.round(),
+        )
+        .into_any_element(),
+        slider(
+            "stage-anim-in-scale",
+            "Fly-in start scale",
+            cfg.in_scale,
+            (0.5, 1.0),
+            |v| format!("{v:.2}x"),
+            |c, v| c.in_scale = v,
+        )
+        .into_any_element(),
+        slider(
+            "stage-anim-in-blur",
+            "Incoming blur",
+            cfg.in_blur,
+            (0., 36.),
+            |v| format!("{} px", v.round() as i32),
+            |c, v| c.in_blur = v.round(),
+        )
+        .into_any_element(),
+        slider(
+            "stage-anim-out-blur",
+            "Outgoing blur",
+            cfg.out_blur,
+            (0., 28.),
+            |v| format!("{} px", v.round() as i32),
+            |c, v| c.out_blur = v.round(),
+        )
+        .into_any_element(),
+        slider(
+            "stage-anim-dots",
+            "Particle count",
+            cfg.dot_count as f32,
+            (0., 23.),
+            |v| format!("{}", v.round() as usize),
+            |c, v| c.dot_count = v.round() as usize,
+        )
+        .into_any_element(),
+        slider(
+            "stage-anim-dot-speed",
+            "Particle speed",
+            cfg.dot_speed,
+            (0.1, 2.5),
+            |v| format!("{v:.2}x"),
+            |c, v| c.dot_speed = v,
+        )
+        .into_any_element(),
+        slider(
+            "stage-anim-blink-speed",
+            "Blink speed",
+            cfg.blink_speed,
+            (0.5, 6.0),
+            |v| format!("{v:.1}x"),
+            |c, v| c.blink_speed = v,
+        )
+        .into_any_element(),
+        slider(
+            "stage-anim-dot-scale",
+            "Particle size scale",
+            cfg.dot_radius_scale,
+            (0.4, 2.0),
+            |v| format!("{v:.2}x"),
+            |c, v| c.dot_radius_scale = v,
+        )
+        .into_any_element(),
+        slider(
+            "stage-anim-title-size",
+            "Song title size",
+            cfg.title_size,
+            (16., 36.),
+            |v| format!("{} px", v.round() as i32),
+            |c, v| c.title_size = v.round(),
+        )
+        .into_any_element(),
+        slider(
+            "stage-anim-artist-size",
+            "Artist size",
+            cfg.artist_size,
+            (12., 26.),
+            |v| format!("{} px", v.round() as i32),
+            |c, v| c.artist_size = v.round(),
+        )
+        .into_any_element(),
+        slider(
+            "stage-anim-meta-gap",
+            "Title gap below cover",
+            cfg.meta_gap,
+            (8., 120.),
+            |v| format!("{} px", v.round() as i32),
+            |c, v| c.meta_gap = v.round(),
+        )
+        .into_any_element(),
+        div()
+            .pt(px(12.))
+            .flex()
+            .justify_end()
+            .child(
+                div()
+                    .id("stage-anim-reset")
+                    .cursor_pointer()
+                    .px(px(12.))
+                    .py(px(6.))
+                    .rounded(px(8.))
+                    .bg(reset_bg)
+                    .hover(|s| s.opacity(0.85))
+                    .on_click(move |_, _, cx| {
+                        StageAnimConfig::reset(cx);
+                        let _ = reset_page.update(cx, |_, cx| cx.notify());
+                    })
+                    .child(
+                        UiText::new("Reset defaults")
+                            .role(Role::LabelMedium)
+                            .color(reset_ink),
+                    ),
+            )
+            .into_any_element(),
+    ])
+}
+
+pub fn lyrics(rows: &Rows, cx: &App) -> SettingGroup {
     let settings = &rows.settings;
+    let stage_open = cx.try_global::<StageAnimOpen>().is_some_and(|s| s.0);
+    let stage_cfg = StageAnimConfig::current(cx);
+    let stage_summary = format!(
+        "{} ms · {} dots · {} px title",
+        stage_cfg.duration_ms,
+        stage_cfg.dot_count,
+        stage_cfg.title_size.round() as i32
+    );
+    let toggle_page = rows.page.clone();
     rows.group(t!(lyrics))
         .row(
             SettingItem::new(
@@ -207,6 +428,15 @@ pub fn lyrics(rows: &Rows) -> SettingGroup {
             t!(contributor_email),
             Some(email),
         ))
+        .row(
+            SettingItem::new("stage-anim", "Stage crossfade animation", stage_summary)
+                .on_click(move |_, _, cx| {
+                    let open = cx.try_global::<StageAnimOpen>().is_some_and(|s| s.0);
+                    cx.set_global(StageAnimOpen(!open));
+                    let _ = toggle_page.update(cx, |_, cx| cx.notify());
+                }),
+        )
+        .panel("stage-anim-panel", stage_open, stage_anim_card(rows, cx))
 }
 
 /// Every provider in the order it is offered.

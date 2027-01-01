@@ -28,7 +28,7 @@ use crate::{
         lyrics::{
             chrome::{OffsetControl, PageChrome, PromoLine},
             inline::InlineLyric,
-            page::{LyricsMessage, LyricsPageFrame, SongColumn, StageLayout, StageTab},
+            page::{LyricsMessage, LyricsPageFrame, SongColumn, StageAnimConfig, StageLayout, StageTab},
         },
         tip::TipLayer,
     },
@@ -83,6 +83,7 @@ impl Fullscreen {
         lyrics: Entity<PlayerLyrics>,
         cx: &mut Context<Self>,
     ) -> Self {
+        StageAnimConfig::ensure(cx);
         Self {
             _changes: [
                 cx.observe(&player, |view: &mut Self, _, cx| view.changed(cx)),
@@ -328,11 +329,12 @@ impl Render for Fullscreen {
             .cached(whole())
             .into_any_element();
         let page = if self.stage_mode {
+            let anim = StageAnimConfig::current(cx);
             let crossfading = self.player.read(cx).player.is_crossfading;
             let crossfade_progress = transition(
                 "stage-crossfade",
                 f32::from(crossfading),
-                tween(650, fast_out_slow_in),
+                tween(anim.duration_ms as u64, fast_out_slow_in),
                 window,
                 cx,
             );
@@ -361,6 +363,7 @@ impl Render for Fullscreen {
                 Some(t!(crossfading).into()),
                 now.player.title.clone().into(),
                 now.player.artists.join(", ").into(),
+                &anim,
             );
             let right_content = match self.stage_tab {
                 StageTab::Lyrics => body.into_any_element(),

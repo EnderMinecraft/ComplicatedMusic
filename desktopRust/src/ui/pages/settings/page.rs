@@ -146,7 +146,7 @@ impl SettingsPage {
             1 => content::content(rows).into_any_element(),
             2 => playback::playback(rows, self, cx).into_any_element(),
             3 => playback::history(rows).into_any_element(),
-            4 => lyrics::lyrics(rows).into_any_element(),
+            4 => lyrics::lyrics(rows, cx).into_any_element(),
             5 => lyrics::ai(rows, cx).into_any_element(),
             6 => services::spotify(rows).into_any_element(),
             7 => services::discord(rows).into_any_element(),

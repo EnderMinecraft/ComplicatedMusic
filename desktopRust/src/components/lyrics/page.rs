@@ -232,23 +232,131 @@ pub struct StageLayout {
     pub right_content: AnyElement,
 }
 
-/// (x_frac, y_frac, radius, base_alpha, drift_x, drift_y, speed, blink_speed, phase)
+/// Live-tunable parameters for [`StageLayout`]'s crossfade animation and typography.
+/// Persisted locally in `stage_anim.json` so tweaks survive restarts without server changes.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct StageAnimConfig {
+    pub duration_ms: u32,
+    pub single_side: f32,
+    pub dual_side: f32,
+    pub bridge_width: f32,
+    pub in_dx: f32,
+    pub in_dy: f32,
+    pub in_scale: f32,
+    pub in_blur: f32,
+    pub out_blur: f32,
+    pub dot_count: usize,
+    pub dot_speed: f32,
+    pub blink_speed: f32,
+    pub dot_radius_scale: f32,
+    pub title_size: f32,
+    pub artist_size: f32,
+    pub meta_gap: f32,
+}
+
+impl Default for StageAnimConfig {
+    fn default() -> Self {
+        Self {
+            duration_ms: 650,
+            single_side: 244.,
+            dual_side: 200.,
+            bridge_width: 92.,
+            in_dx: 64.,
+            in_dy: 46.,
+            in_scale: 0.84,
+            in_blur: 21.,
+            out_blur: 10.,
+            dot_count: 23,
+            dot_speed: 0.7,
+            blink_speed: 2.4,
+            dot_radius_scale: 1.0,
+            title_size: 23.,
+            artist_size: 16.,
+            meta_gap: 80.,
+        }
+    }
+}
+
+impl Global for StageAnimConfig {}
+
+impl StageAnimConfig {
+    fn path() -> Option<std::path::PathBuf> {
+        let base = std::env::var_os("APPDATA")
+            .or_else(|| std::env::var_os("XDG_CONFIG_HOME"))
+            .map(std::path::PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".config")))?;
+        Some(base.join("SimpMusic").join("stage_anim.json"))
+    }
+
+    pub fn load() -> Self {
+        Self::path()
+            .and_then(|p| std::fs::read_to_string(p).ok())
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default()
+    }
+
+    pub fn save(&self) {
+        if let Some(p) = Self::path() {
+            if let Some(dir) = p.parent() {
+                let _ = std::fs::create_dir_all(dir);
+            }
+            if let Ok(json) = serde_json::to_string_pretty(self) {
+                let _ = std::fs::write(p, json);
+            }
+        }
+    }
+
+    pub fn ensure(cx: &mut App) {
+        if cx.try_global::<Self>().is_none() {
+            cx.set_global(Self::load());
+        }
+    }
+
+    pub fn current(cx: &App) -> Self {
+        cx.try_global::<Self>().cloned().unwrap_or_default()
+    }
+
+    pub fn update(cx: &mut App, f: impl FnOnce(&mut Self)) {
+        Self::ensure(cx);
+        let mut next = Self::current(cx);
+        f(&mut next);
+        next.save();
+        cx.set_global(next);
+    }
+
+    pub fn reset(cx: &mut App) {
+        let next = Self::default();
+        next.save();
+        cx.set_global(next);
+    }
+}
+
+/// (x_frac, y_frac, radius, base_alpha, drift_x, drift_y, speed, blink_mult, phase)
 const BOKEH_DOTS: &[(f32, f32, f32, f32, f32, f32, f32, f32, f32)] = &[
-    (0.18, 0.14, 5.0, 0.85, 0.08, 0.06, 0.9, 2.2, 0.2),
-    (0.58, 0.10, 4.0, 0.72, -0.07, 0.08, 1.1, 2.8, 1.4),
-    (0.76, 0.24, 6.0, 0.90, 0.06, -0.07, 0.8, 1.9, 2.1),
-    (0.32, 0.30, 7.0, 0.82, -0.09, 0.05, 1.0, 2.5, 3.0),
-    (0.50, 0.42, 4.5, 0.95, 0.09, 0.07, 1.3, 3.1, 0.9),
-    (0.84, 0.48, 5.0, 0.74, -0.06, -0.09, 0.7, 2.0, 4.2),
-    (0.20, 0.56, 6.0, 0.84, 0.07, -0.06, 1.2, 2.6, 5.1),
-    (0.46, 0.64, 7.0, 0.88, -0.08, -0.05, 0.9, 2.3, 2.8),
-    (0.72, 0.72, 4.0, 0.70, 0.06, -0.08, 1.1, 3.0, 1.9),
-    (0.30, 0.80, 5.0, 0.78, 0.08, 0.06, 0.8, 2.4, 3.7),
-    (0.60, 0.86, 4.5, 0.75, -0.07, 0.07, 1.0, 2.9, 4.8),
-    (0.14, 0.36, 4.0, 0.68, 0.07, -0.05, 1.2, 2.1, 0.6),
-    (0.86, 0.30, 4.0, 0.64, -0.06, 0.08, 0.9, 2.7, 5.6),
-    (0.42, 0.22, 3.5, 0.80, 0.05, 0.09, 1.4, 3.3, 2.4),
-    (0.64, 0.56, 4.5, 0.86, -0.08, 0.06, 1.0, 2.2, 1.1),
+    (0.18, 0.14, 5.0, 0.85, 0.08, 0.06, 0.9, 0.92, 0.2),
+    (0.58, 0.10, 4.0, 0.72, -0.07, 0.08, 1.1, 1.16, 1.4),
+    (0.76, 0.24, 6.0, 0.90, 0.06, -0.07, 0.8, 0.80, 2.1),
+    (0.32, 0.30, 7.0, 0.82, -0.09, 0.05, 1.0, 1.04, 3.0),
+    (0.50, 0.42, 4.5, 0.95, 0.09, 0.07, 1.3, 1.28, 0.9),
+    (0.84, 0.48, 5.0, 0.74, -0.06, -0.09, 0.7, 0.84, 4.2),
+    (0.20, 0.56, 6.0, 0.84, 0.07, -0.06, 1.2, 1.08, 5.1),
+    (0.46, 0.64, 7.0, 0.88, -0.08, -0.05, 0.9, 0.96, 2.8),
+    (0.72, 0.72, 4.0, 0.70, 0.06, -0.08, 1.1, 1.25, 1.9),
+    (0.30, 0.80, 5.0, 0.78, 0.08, 0.06, 0.8, 1.00, 3.7),
+    (0.60, 0.86, 4.5, 0.75, -0.07, 0.07, 1.0, 1.20, 4.8),
+    (0.14, 0.36, 4.0, 0.68, 0.07, -0.05, 1.2, 0.88, 0.6),
+    (0.86, 0.30, 4.0, 0.64, -0.06, 0.08, 0.9, 1.12, 5.6),
+    (0.42, 0.22, 3.5, 0.80, 0.05, 0.09, 1.4, 1.35, 2.4),
+    (0.64, 0.56, 4.5, 0.86, -0.08, 0.06, 1.0, 0.92, 1.1),
+    (0.08, 0.24, 4.2, 0.76, 0.06, 0.07, 0.85, 0.95, 0.4),
+    (0.26, 0.46, 5.5, 0.80, -0.05, 0.06, 1.05, 1.10, 1.7),
+    (0.52, 0.16, 4.8, 0.78, 0.07, -0.06, 1.15, 0.86, 2.9),
+    (0.68, 0.38, 6.2, 0.84, -0.06, -0.07, 0.95, 1.22, 3.5),
+    (0.38, 0.74, 5.2, 0.74, 0.08, -0.05, 0.88, 1.05, 4.4),
+    (0.80, 0.64, 4.4, 0.72, -0.07, 0.06, 1.12, 0.90, 5.0),
+    (0.22, 0.88, 3.8, 0.70, 0.05, -0.08, 1.24, 1.18, 1.2),
+    (0.92, 0.78, 4.6, 0.68, -0.06, 0.05, 0.92, 1.02, 2.6),
 ];
 
 impl StageLayout {
@@ -268,13 +376,14 @@ impl StageLayout {
         crossfade_label: Option<SharedString>,
         title: SharedString,
         artist: SharedString,
+        anim: &StageAnimConfig,
     ) -> impl IntoElement {
         let p = crossfade_progress.clamp(0., 1.);
         let avail_w = f32::from(window.width) * 0.46 - 88.;
         let avail_h = (f32::from(window.height) - TOP - 108.).max(160.);
-        let single_side = (avail_w * 0.72).min(avail_h * 0.58).clamp(160., 360.);
-        let dual_side = (avail_w * 0.42).min(avail_h * 0.48).clamp(112., 220.);
-        let bridge_w_full = (avail_w * 0.14).clamp(48., 96.);
+        let single_side = anim.single_side.min(avail_w * 0.9).min(avail_h * 0.7).max(120.);
+        let dual_side = anim.dual_side.min(avail_w * 0.45).min(avail_h * 0.58).max(96.);
+        let bridge_w_full = anim.bridge_width.min(avail_w * 0.30).max(24.);
 
         let art = if p > 0.005 {
             let [outgoing, incoming] = crossfade_covers;
@@ -285,7 +394,7 @@ impl StageLayout {
             let pulse = 1.0 + 0.025 * (time_s * 1.8).sin() * p;
             let out_scale = (0.94 + 0.06 * pulse).min(1.04);
             let in_scale = if crossfading {
-                0.84 + 0.16 * p * pulse
+                anim.in_scale + (1.0 - anim.in_scale) * p * pulse
             } else {
                 // Scaling the second cover smoothly back to its original single-cover size.
                 1.0
@@ -293,11 +402,11 @@ impl StageLayout {
             // Fly-in offsets (diagonal glide to suggest an angled entrance without Div rotate),
             // opacity ramp, and Gaussian blur sharpening as covers settle.
             let out_dx = -16. * (1. - p);
-            let in_dx = if crossfading { 64. * (1. - p) } else { 0. };
-            let in_dy = if crossfading { -14. * (1. - p) } else { 0. } - sway * 5. * p;
+            let in_dx = if crossfading { anim.in_dx * (1. - p) } else { 0. };
+            let in_dy = if crossfading { anim.in_dy * (1. - p) } else { 0. } - sway * 5. * p;
             let out_dy = if crossfading { 0. } else { 10. * (1. - p) } + sway * 5. * p;
-            let out_blur = 10. * (1. - p);
-            let in_blur = if crossfading { 14. * (1. - p) } else { 0. };
+            let out_blur = anim.out_blur * (1. - p);
+            let in_blur = if crossfading { anim.in_blur * (1. - p) } else { 0. };
             let in_opacity = if crossfading {
                 (p * 1.15).clamp(0., 1.)
             } else {
@@ -310,15 +419,22 @@ impl StageLayout {
                 .relative()
                 .flex_shrink_0()
                 .layer_opacity(p)
-                .children(BOKEH_DOTS.iter().map(|&(xf, yf, r, a, _dx, dy, spd, bspd, ph)| {
-                    // Stream continuously left -> right from outgoing cover into incoming cover.
-                    let travel = (xf + time_s * spd * 0.55).rem_euclid(1.0);
-                    let cx = travel * bridge_w;
-                    let cy = (yf + (time_s * spd * 0.9 + ph * 1.3).sin() * dy) * bridge_h;
-                    // Smooth fade-in leaving the first cover and fade-out entering the second cover.
-                    let edge = (travel * (1.0 - travel) * 4.0).clamp(0., 1.);
-                    let twinkle = 0.3 + 0.7 * (0.5 + 0.5 * (time_s * bspd + ph * 2.0).sin());
-                    let rr = r * (0.7 + 0.4 * twinkle);
+                .children(
+                    BOKEH_DOTS
+                        .iter()
+                        .take(anim.dot_count.min(BOKEH_DOTS.len()))
+                        .map(|&(xf, yf, r, a, _dx, dy, spd, bmult, ph)| {
+                            // Stream continuously left -> right from outgoing cover into incoming cover.
+                            let travel = (xf + time_s * spd * anim.dot_speed).rem_euclid(1.0);
+                            let cx = travel * bridge_w;
+                            let cy = (yf + (time_s * spd * 0.9 + ph * 1.3).sin() * dy) * bridge_h;
+                            // Smooth fade-in leaving the first cover and fade-out entering the second cover.
+                            let edge = (travel * (1.0 - travel) * 4.0).clamp(0., 1.);
+                            let twinkle = 0.3
+                                + 0.7
+                                    * (0.5
+                                        + 0.5 * (time_s * anim.blink_speed * bmult + ph * 2.0).sin());
+                            let rr = r * anim.dot_radius_scale * (0.7 + 0.4 * twinkle);
                     let alpha = (a * twinkle * edge * p).clamp(0., 1.);
                     div()
                         .absolute()
@@ -424,15 +540,18 @@ impl StageLayout {
                 div()
                     .w(px(meta_w))
                     .max_w_full()
-                    // Placed lower than before, and +3px bigger for both song title and artist.
-                    .pt(px(if p > 0.05 { 24. } else { 44. }))
+                    .pt(px(if p > 0.05 {
+                        (anim.meta_gap * 0.55).max(16.)
+                    } else {
+                        anim.meta_gap
+                    }))
                     .flex()
                     .flex_col()
                     .gap(px(6.))
                     .child(
                         Text::new(title)
                             .role(Role::HeadlineSmall)
-                            .size(27.)
+                            .size(anim.title_size)
                             .bold()
                             .color(white())
                             .lines(1),
@@ -440,7 +559,7 @@ impl StageLayout {
                     .child(
                         Text::new(artist)
                             .role(Role::BodyMedium)
-                            .size(16.)
+                            .size(anim.artist_size)
                             .color(white().opacity(0.75))
                             .lines(1),
                     ),
