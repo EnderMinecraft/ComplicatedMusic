@@ -909,3 +909,49 @@ pub fn sheet_preview(theme: &Theme) -> Div {
         },
     )
 }
+
+/// Smoothstep-eased bottom scrim for rounded cards (ported from upstream `effects::foot_scrim`).
+pub fn foot_scrim(to: Hsla, radius: f32) -> impl IntoElement {
+    const BANDS: usize = 20;
+    let smoothstep = |t: f32| {
+        let t = t.clamp(0., 1.);
+        t * t * (3. - 2. * t)
+    };
+    canvas(
+        |_, _, _| {},
+        move |bounds, (), window, _| {
+            let scale = window.scale_factor();
+            let (top, tall) = (f32::from(bounds.top()), f32::from(bounds.size.height));
+            let foot = 1. - radius / tall.max(radius);
+            let color = |share: f32| to.opacity(smoothstep(share));
+            let at = |share: f32| px(((top + tall * share) * scale).round() / scale);
+            let mut band = |from: f32, until: f32, corners: Corners<Pixels>| {
+                window.paint_quad(
+                    fill(
+                        Bounds::from_corners(
+                            point(bounds.left(), at(from)),
+                            point(bounds.right(), at(until)),
+                        ),
+                        linear_gradient(
+                            180.,
+                            linear_color_stop(color(from), 0.),
+                            linear_color_stop(color(until), 1.),
+                        ),
+                    )
+                    .corner_radii(corners),
+                );
+            };
+            let edge = |i: usize| foot * i as f32 / BANDS as f32;
+            for i in 0..BANDS {
+                band(edge(i), edge(i + 1), Corners::default());
+            }
+            let round = Corners {
+                bottom_left: px(radius),
+                bottom_right: px(radius),
+                ..Corners::default()
+            };
+            band(foot, 1., round);
+        },
+    )
+    .size_full()
+}

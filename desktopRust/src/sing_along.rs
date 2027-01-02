@@ -20,7 +20,7 @@
 //! Real-time mid-side + vocal-band attenuation DSP for the Sing-Along vocal dial
 //! (parity with `composeApp` `SingAlongDsp` / `SingAlongState`).
 
-use gpui::{App, Global};
+use gpui_kit::gpui::{App, Global};
 use std::f32::consts::PI;
 
 const LOW_CUT_HZ: f32 = 220.0;
