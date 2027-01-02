@@ -226,6 +226,8 @@ pub struct SingAlongStatus {
     pub model_file: String,
     pub model_size_mb: i32,
     pub active_stem_path: Option<String>,
+    #[serde(default)]
+    pub active_provider: Option<String>,
     pub error: Option<String>,
 }
 

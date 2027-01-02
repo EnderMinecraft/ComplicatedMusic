@@ -67,6 +67,7 @@ internal data class SingAlongStatusDto(
     val modelFile: String,
     val modelSizeMb: Int,
     val activeStemPath: String? = null,
+    val activeProvider: String = "cpu",
     val error: String? = null,
 )
 
@@ -157,6 +158,9 @@ internal object SingAlongOnnxService {
 
     @Volatile
     private var cachedSessionPath: String? = null
+
+    @Volatile
+    private var activeProvider: String = "cpu"
 
     @Volatile
     private var cachedFfmpegPath: String? = null
@@ -283,6 +287,7 @@ internal object SingAlongOnnxService {
             modelFile = spec.fileName,
             modelSizeMb = spec.sizeMb,
             activeStemPath = activeStemPath.get(),
+            activeProvider = activeProvider,
             error = lastError.get(),
         )
     }
@@ -558,7 +563,32 @@ internal object SingAlongOnnxService {
                 setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
                 setIntraOpNumThreads(Runtime.getRuntime().availableProcessors().coerceIn(2, 8))
             }
-        val session = env.createSession(modelPath, opts)
+        var provider = "cpu"
+        try {
+            opts.addCUDA(0)
+            provider = "cuda"
+        } catch (_: Throwable) {
+            try {
+                opts.addDirectML(0)
+                provider = "directml"
+            } catch (_: Throwable) {
+                provider = "cpu"
+            }
+        }
+        val session =
+            try {
+                env.createSession(modelPath, opts)
+            } catch (_: Throwable) {
+                // Retry strictly on CPU if a GPU EP was registered but CUDA/DirectML DLLs are missing.
+                provider = "cpu"
+                val cpuOpts =
+                    OrtSession.SessionOptions().apply {
+                        setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+                        setIntraOpNumThreads(Runtime.getRuntime().availableProcessors().coerceIn(2, 8))
+                    }
+                env.createSession(modelPath, cpuOpts)
+            }
+        activeProvider = provider
         cachedSession = session
         cachedSessionPath = modelPath
         return session

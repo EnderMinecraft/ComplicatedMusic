@@ -670,6 +670,7 @@ pub fn qol(rows: &Rows, cx: &App) -> SettingGroup {
                         let _ = cx.update(|cx| {
                             let msg = match answer {
                                 Ok(status) => {
+                                    let ep = status.active_provider.as_deref().unwrap_or("cpu");
                                     let ff = if status.ffmpeg_installing {
                                         format!("ffmpeg installing {}%", status.ffmpeg_install_progress)
                                     } else if status.ffmpeg_available {
@@ -680,11 +681,11 @@ pub fn qol(rows: &Rows, cx: &App) -> SettingGroup {
                                     if let Some(err) = status.error {
                                         format!("MDX-Net: {err} ({ff})")
                                     } else if status.separating {
-                                        format!("Separating stem ({}%) · {ff}", status.separation_progress)
+                                        format!("Separating stem ({}%) [{ep}] · {ff}", status.separation_progress)
                                     } else if status.downloading {
                                         format!("Downloading {} ({}%) · {ff}", status.model_file, status.progress)
                                     } else if status.installed {
-                                        format!("{} installed (packs: {}) · {ff}", status.model_file, if status.installed_models.is_empty() { "none".to_string() } else { status.installed_models.join(", ") })
+                                        format!("{} installed (ep: {ep}, packs: {}) · {ff}", status.model_file, if status.installed_models.is_empty() { "none".to_string() } else { status.installed_models.join(", ") })
                                     } else {
                                         format!("{} not installed (~{} MB) · {ff}", status.model_file, status.model_size_mb)
                                     }

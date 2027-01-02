@@ -276,7 +276,12 @@ dependencies {
     implementation(libs.koin.jvm)
     implementation(libs.nucleus.core.runtime)
     // Desktop AI vocal separation (MDX-Net ONNX Runtime; bundles linux-x64 and win-x64 natives).
-    implementation("com.microsoft.onnxruntime:onnxruntime:1.24.2")
+    val useOnnxGpu = providers.gradleProperty("useOnnxGpu").map { it == "true" }.orElse(false)
+    if (useOnnxGpu.get()) {
+        implementation("com.microsoft.onnxruntime:onnxruntime_gpu:1.24.2")
+    } else {
+        implementation("com.microsoft.onnxruntime:onnxruntime:1.24.2")
+    }
     runtimeOnly(libs.org.json)
 
     testImplementation(libs.junit)
