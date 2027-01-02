@@ -141,6 +141,8 @@ import com.maxrave.simpmusic.ui.screen.player.content.SpotifyPlaybackControls
 import com.maxrave.simpmusic.ui.screen.player.content.applemusic.AppleMusicPlaybackControls
 import com.maxrave.simpmusic.ui.screen.player.content.applemusic.rememberAppleMusicTypography
 import com.maxrave.simpmusic.ui.theme.ArtworkShape
+import androidx.compose.material3.TextButton
+import com.maxrave.simpmusic.audio.SingAlongState
 import com.maxrave.simpmusic.ui.theme.LocalLiquidGlassEnabled
 import com.maxrave.simpmusic.ui.theme.seed
 import com.maxrave.simpmusic.ui.theme.typo
@@ -472,6 +474,16 @@ fun FullscreenLyricsContent(
                         }
 
                         Spacer(modifier = Modifier.width(8.dp))
+
+                        // Quick Sing-along vocal attenuation toggle.
+                        TextButton(
+                            onClick = { SingAlongState.enabled = !SingAlongState.enabled },
+                        ) {
+                            Text(
+                                text = if (SingAlongState.enabled) "-${(SingAlongState.attenuation * 100).toInt()}%" else "Sing",
+                                color = if (SingAlongState.enabled) Color(0xFF90CAF9) else Color.White,
+                            )
+                        }
 
                         // Share lyrics — only when there are lyrics to share.
                         if (screenDataState.lyricsData != null) {

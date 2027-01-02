@@ -24,12 +24,13 @@ use super::{rows::Rows, store};
 use crate::{
     components::{
         lyrics::page::StageAnimConfig,
+        effect_controls::EffectSlider,
         setting::{SettingGroup, SettingItem},
         text::Text as UiText,
     },
     api,
     effects::LiquidGlassConfig,
-    sing_along::SingAlongConfig,
+    sing_along::{SingAlongConfig, SingAlongModel},
     theme::{Theme, css, typography::Role},
     ui::session,
 };
@@ -384,7 +385,7 @@ pub fn qol(rows: &Rows, cx: &App) -> SettingGroup {
                         next.attenuation = value;
                         SingAlongConfig::set(next, cx);
                         store::run(
-                            move |client| api::settings::set_sing_along(client, next.enabled, next.attenuation, next.vocal_band_only),
+                            move |client| api::settings::set_sing_along(client, next.enabled, next.attenuation, next.vocal_band_only, next.model.id()),
                             cx,
                             |_, _| {},
                         );
@@ -417,7 +418,7 @@ pub fn qol(rows: &Rows, cx: &App) -> SettingGroup {
                     next.vocal_band_only = !next.vocal_band_only;
                     SingAlongConfig::set(next, cx);
                     store::run(
-                        move |client| api::settings::set_sing_along(client, next.enabled, next.attenuation, next.vocal_band_only),
+                        move |client| api::settings::set_sing_along(client, next.enabled, next.attenuation, next.vocal_band_only, next.model.id()),
                         cx,
                         |_, _| {},
                     );
@@ -455,7 +456,7 @@ pub fn qol(rows: &Rows, cx: &App) -> SettingGroup {
                     next.enabled = !next.enabled;
                     SingAlongConfig::set(next, cx);
                     store::run(
-                        move |client| api::settings::set_sing_along(client, next.enabled, next.attenuation, next.vocal_band_only),
+                        move |client| api::settings::set_sing_along(client, next.enabled, next.attenuation, next.vocal_band_only, next.model.id()),
                         cx,
                         |_, _| {},
                     );
@@ -482,6 +483,116 @@ pub fn qol(rows: &Rows, cx: &App) -> SettingGroup {
                         .child(step_btn("qol-sing-65", "65%", 0.65))
                         .child(step_btn("qol-sing-100", "100%", 1.0))
                         .child(band_btn),
+                )
+        })
+        .row({
+            let sing = SingAlongConfig::current(cx);
+            let page_sl = rows.page.clone();
+            let page_live = rows.page.clone();
+            let slider_w = (rows.width - 64.).max(180.);
+            EffectSlider::new("qol-singalong-pct", sing.attenuation, (0., 1.), slider_w, move |v, _, cx| {
+                let mut next = SingAlongConfig::current(cx);
+                next.attenuation = v.clamp(0., 1.);
+                next.enabled = next.attenuation > 0.005;
+                SingAlongConfig::set(next, cx);
+                store::run(
+                    move |client| {
+                        api::settings::set_sing_along(
+                            client,
+                            next.enabled,
+                            next.attenuation,
+                            next.vocal_band_only,
+                            next.model.id(),
+                        )
+                    },
+                    cx,
+                    |_, _| {},
+                );
+                let _ = page_sl.update(cx, |_, cx| cx.notify());
+            })
+            .label("Vocal attenuation")
+            .readout(|v| format!("{:.0}%", v * 100.))
+            .left_to_right()
+            .on_change(move |v, _, cx| {
+                let mut next = SingAlongConfig::current(cx);
+                next.attenuation = v.clamp(0., 1.);
+                next.enabled = next.attenuation > 0.005;
+                SingAlongConfig::set(next, cx);
+                let _ = page_live.update(cx, |_, cx| cx.notify());
+            })
+        })
+        .row({
+            let scheme = &Theme::current(cx).scheme;
+            let sing = SingAlongConfig::current(cx);
+            let model_btn = |id: &'static str, model: SingAlongModel| {
+                let active = sing.model == model;
+                let bg = if active {
+                    scheme.primary
+                } else {
+                    scheme.on_surface.opacity(0.08)
+                };
+                let ink = if active {
+                    scheme.on_primary
+                } else {
+                    scheme.on_surface
+                };
+                let page_m = rows.page.clone();
+                div()
+                    .id(id)
+                    .cursor_pointer()
+                    .px(px(8.))
+                    .py(px(5.))
+                    .rounded(px(8.))
+                    .bg(bg)
+                    .hover(|s| s.opacity(0.85))
+                    .on_click(move |_, _, cx| {
+                        cx.stop_propagation();
+                        let mut next = SingAlongConfig::current(cx);
+                        next.model = model;
+                        SingAlongConfig::set(next, cx);
+                        store::run(
+                            move |client| {
+                                api::settings::set_sing_along(
+                                    client,
+                                    next.enabled,
+                                    next.attenuation,
+                                    next.vocal_band_only,
+                                    next.model.id(),
+                                )
+                            },
+                            cx,
+                            |_, _| {},
+                        );
+                        let msg = if model.is_ready() {
+                            format!("Separation model: {}", model.label())
+                        } else {
+                            format!("{} not installed yet — using Legacy crossover", model.label())
+                        };
+                        session::toast(msg, cx);
+                        let _ = page_m.update(cx, |_, cx| cx.notify());
+                    })
+                    .child(UiText::new(model.label()).role(Role::LabelSmall).color(ink))
+            };
+            let subtitle = if sing.model.is_ready() {
+                format!("{} ({})", sing.model.label(), sing.model.size_label())
+            } else {
+                format!(
+                    "{} ({}) — model pack not installed, falling back to Legacy",
+                    sing.model.label(),
+                    sing.model.size_label()
+                )
+            };
+            SettingItem::new("qol-singalong-model", "Separation model", subtitle)
+                .small_subtitle()
+                .trailing(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(5.))
+                        .child(model_btn("qol-sing-model-legacy", SingAlongModel::Legacy))
+                        .child(model_btn("qol-sing-model-openunmix", SingAlongModel::OpenUnmix))
+                        .child(model_btn("qol-sing-model-mdx", SingAlongModel::MdxNet))
+                        .child(model_btn("qol-sing-model-demucs", SingAlongModel::HtDemucs)),
                 )
         })
 }

@@ -22,7 +22,10 @@
 use crate::{
     artwork::Picture,
     components::{pad_inline, text::Text, window_bar},
+    api,
     icons::{Icon, icon},
+    sing_along::SingAlongConfig,
+    ui::{pages::settings::store, session},
     theme::{metrics::ARTWORK_RADIUS, typography::Role},
 };
 use gpui_kit::{
@@ -1025,7 +1028,55 @@ impl RenderOnce for StageLayout {
                                         "stage-tab-lyrics",
                                         self.lyrics_tab_label,
                                         StageTab::Lyrics,
-                                    )),
+                                    ))
+                                    .child({
+                                        let sing = SingAlongConfig::current(cx);
+                                        let label = if sing.enabled {
+                                            format!("Vocal -{:.0}%", sing.attenuation * 100.)
+                                        } else {
+                                            "Sing-along".to_owned()
+                                        };
+                                        let bg = if sing.enabled {
+                                            white().opacity(0.28)
+                                        } else {
+                                            white().opacity(0.10)
+                                        };
+                                        div()
+                                            .id("stage-sing-along-toggle")
+                                            .cursor_pointer()
+                                            .px(px(10.))
+                                            .py(px(4.))
+                                            .rounded_full()
+                                            .bg(bg)
+                                            .hover(|s| s.opacity(0.85))
+                                            .on_click(|_, _, cx| {
+                                                let mut next = SingAlongConfig::current(cx);
+                                                next.enabled = !next.enabled;
+                                                SingAlongConfig::set(next, cx);
+                                                store::run(
+                                                    move |client| {
+                                                        api::settings::set_sing_along(
+                                                            client,
+                                                            next.enabled,
+                                                            next.attenuation,
+                                                            next.vocal_band_only,
+                                                            next.model.id(),
+                                                        )
+                                                    },
+                                                    cx,
+                                                    |_, _| {},
+                                                );
+                                                session::toast(
+                                                    if next.enabled {
+                                                        format!("Sing-along: -{:.0}% vocals", next.attenuation * 100.)
+                                                    } else {
+                                                        "Sing-along: Off".to_owned()
+                                                    },
+                                                    cx,
+                                                );
+                                            })
+                                            .child(Text::new(label).role(Role::LabelSmall).color(white()))
+                                    }),
                             )
                             .child(
                                 div()

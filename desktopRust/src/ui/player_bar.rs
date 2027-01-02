@@ -28,11 +28,14 @@ use crate::{
         popup::VolumePopup,
         tip::Tipped,
     },
+    api,
+    components::text::Text as UiText,
     icons::Icon,
+    sing_along::SingAlongConfig,
     models::player::{Player, Repeat, Seek, Timeline, format_duration},
     t,
-    theme::{Theme, metrics::MINI_PLAYER_MARGIN},
-    ui::{nav, player},
+    theme::{Theme, metrics::MINI_PLAYER_MARGIN, typography::Role},
+    ui::{nav, pages::settings::store, player, session},
 };
 use gpui_kit::{base::LayoutDirection, prelude::*, *};
 use std::rc::Rc;
@@ -373,6 +376,59 @@ impl Render for PlayerBar {
                             })),
                     ),
             ))
+            .child({
+                let sing = SingAlongConfig::current(cx);
+                let pill_label = if sing.enabled {
+                    format!("-{:.0}%", sing.attenuation * 100.)
+                } else {
+                    "Sing".to_owned()
+                };
+                let pill_bg = if sing.enabled {
+                    t.scheme.primary
+                } else {
+                    ink.opacity(0.10)
+                };
+                let pill_ink = if sing.enabled {
+                    t.scheme.on_primary
+                } else {
+                    ink
+                };
+                div()
+                    .id("player-bar-sing-along")
+                    .cursor_pointer()
+                    .px(px(9.))
+                    .py(px(5.))
+                    .rounded_full()
+                    .bg(pill_bg)
+                    .hover(|s| s.opacity(0.85))
+                    .on_click(|_, _, cx| {
+                        let mut next = SingAlongConfig::current(cx);
+                        next.enabled = !next.enabled;
+                        SingAlongConfig::set(next, cx);
+                        store::run(
+                            move |client| {
+                                api::settings::set_sing_along(
+                                    client,
+                                    next.enabled,
+                                    next.attenuation,
+                                    next.vocal_band_only,
+                                    next.model.id(),
+                                )
+                            },
+                            cx,
+                            |_, _| {},
+                        );
+                        session::toast(
+                            if next.enabled {
+                                format!("Sing-along: -{:.0}% vocals", next.attenuation * 100.)
+                            } else {
+                                "Sing-along: Off".to_owned()
+                            },
+                            cx,
+                        );
+                    })
+                    .child(UiText::new(pill_label).role(Role::LabelSmall).color(pill_ink))
+            })
             .child(capsule::control(
                 "queue",
                 IconButton::new("queue", Icon::QueueMusic, t!(queue))
