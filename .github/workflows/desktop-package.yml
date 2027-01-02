@@ -1,20 +1,33 @@
 name: Build Desktop package (Windows)
 
 # The Desktop app in Rust for every push to dev. Same steps as build-desktop-release in android-release.yml, which
-# builds main.
+# builds main. Optimized for fast warm dev builds (~3-5 min).
 
 on:
   workflow_dispatch:
+    inputs:
+      server_only:
+        description: 'Build only desktopServer (skip Rust + MSIX installer)'
+        required: false
+        type: boolean
+        default: false
   push:
     branches:
       - 'dev'
-    paths-ignore:
-      - 'README.md'
-      - 'fastlane/**'
-      - 'assets/**'
-      - '.github/**/*.md'
-      - '.github/FUNDING.yml'
-      - '.github/ISSUE_TEMPLATE/**'
+    paths:
+      - 'desktopRust/**'
+      - 'desktopServer/**'
+      - 'composeApp/**'
+      - 'gradle/**'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'gradle.properties'
+      - 'core'
+      - '.github/workflows/desktop-package.yml'
+
+concurrency:
+  group: desktop-package-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -24,7 +37,6 @@ jobs:
     name: Build desktop package (Windows installer)
     permissions:
       contents: read
-    # As ios-ipa.yml: what macOS draws around a window goes by the SDK the app was linked with.
     runs-on: ubuntu-latest
     timeout-minutes: 240
     defaults:
@@ -44,6 +56,7 @@ jobs:
 
       # The version is the one desktopRust/rust-toolchain.toml names.
       - name: Install Rust and build tools
+        if: ${{ inputs.server_only != true }}
         run: |
           command -v rustup >/dev/null || curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
@@ -55,6 +68,8 @@ jobs:
         run: |
           echo "" >> ./gradle.properties
           echo "isFullBuild=true" >> ./gradle.properties
+          echo "org.gradle.parallel=true" >> ./gradle.properties
+          echo "org.gradle.caching=true" >> ./gradle.properties
 
       - name: Update Sentry Secrets
         env:
@@ -72,49 +87,64 @@ jobs:
           echo "LASTFM_SECRET=$LASTFM_SECRET" >> ./local.properties
           echo "DISCORD_CLIENT_ID=$DISCORD_CLIENT_ID" >> ./local.properties
 
+      - name: Cache aboutLibraries.json
+        id: cache-aboutlibs
+        uses: actions/cache@v4
+        with:
+          path: composeApp/src/commonMain/composeResources/files/aboutlibraries.json
+          key: aboutlibs-${{ hashFiles('gradle/libs.versions.toml', 'build.gradle.kts', '**/build.gradle.kts') }}
+
       - name: Generate aboutLibraries.json
-        run: ./gradlew exportLibraryDefinitions
+        if: steps.cache-aboutlibs.outputs.cache-hit != 'true'
+        run: ./gradlew exportLibraryDefinitions --build-cache
 
       - name: Cache mpv-natives
+        if: ${{ inputs.server_only != true }}
         uses: actions/cache@v4
         with:
           path: mpv-natives
           key: mpv-natives-${{ hashFiles('composeApp/build.gradle.kts') }}
 
-      # What desktopRust/build.sh fetches once: crates, the Windows SDK, Ubuntu's libraries, the JDKs and Conveyor.
+      # What desktopRust/build.sh fetches once: the Windows SDK, Ubuntu's libraries, the JDKs and Conveyor.
       - name: Cache what the script fetches
+        if: ${{ inputs.server_only != true }}
         uses: actions/cache@v4
         with:
           path: |
-            ~/.cargo/registry
-            ~/.cargo/git
             desktopRust/target/packaging/windows-sdk-*
             desktopRust/target/packaging/xwin
             desktopRust/target/packaging/jmods-*
             desktopRust/target/packaging/conveyor-*
-          key: desktop-rust-${{ hashFiles('desktopRust/Cargo.lock', 'desktopRust/build.sh', 'desktopRust/packaging/cross/ubuntu-22.04.txt') }}
-          restore-keys: desktop-rust-
+          key: desktop-rust-sdk-${{ hashFiles('desktopRust/build.sh', 'desktopRust/packaging/cross/ubuntu-22.04.txt') }}
+          restore-keys: desktop-rust-sdk-
 
-      - name: Cache Rust compiled artifacts
-        uses: actions/cache@v4
+      # Avoids re-uploading multi-GB target/ archives on every commit.
+      - name: Cache Rust dependencies
+        if: ${{ inputs.server_only != true }}
+        uses: Swatinem/rust-cache@v2
         with:
-          path: |
-            desktopRust/target/x86_64-pc-windows-msvc
-            desktopRust/target/mcp/x86_64-pc-windows-msvc
-          key: desktop-rust-win-${{ hashFiles('desktopRust/Cargo.lock', 'desktopRust/mcp/Cargo.lock', 'desktopRust/rust-toolchain.toml') }}-${{ github.sha }}
-          restore-keys: |
-            desktop-rust-win-${{ hashFiles('desktopRust/Cargo.lock', 'desktopRust/mcp/Cargo.lock', 'desktopRust/rust-toolchain.toml') }}-
-            desktop-rust-win-
+          workspaces: desktopRust
+          shared-key: windows-x64
+          cache-on-failure: true
+
+      - name: Build server only (fast check)
+        if: ${{ inputs.server_only == true }}
+        run: ./gradlew :desktopServer:installDist --build-cache
 
       - name: Build the packages
+        if: ${{ inputs.server_only != true }}
         env:
           CONVEYOR_SIGNING_KEY: ${{ secrets.CONVEYOR_SIGNING_KEY }}
+          # Faster codegen/linking for dev builds; full release builds stay on main (android-release.yml).
+          CARGO_PROFILE_RELEASE_LTO: "off"
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
         run: |
           # Without it the script signs with a key made for this build, and Windows would not update what people have.
           [ -n "$CONVEYOR_SIGNING_KEY" ] || { echo "::error::CONVEYOR_SIGNING_KEY is not set"; exit 1; }
           desktopRust/build.sh windows-x64
 
       - name: Upload Windows offline installer
+        if: ${{ inputs.server_only != true }}
         uses: actions/upload-artifact@v4
         with:
           name: desktop-windows
