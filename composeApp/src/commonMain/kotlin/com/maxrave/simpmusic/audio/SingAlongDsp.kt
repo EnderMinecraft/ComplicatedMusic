@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.maxrave.domain.data.player.SingAlongControl
 import kotlin.math.PI
 import kotlin.math.exp
 
@@ -34,9 +35,31 @@ import kotlin.math.exp
  * centered bass, kick drum, and high-frequency shimmer intact while attenuating the vocal band.
  */
 object SingAlongState {
-    var enabled by mutableStateOf(false)
-    var attenuation by mutableFloatStateOf(0.65f)
-    var vocalBandOnly by mutableStateOf(true)
+    private val _enabled = mutableStateOf(SingAlongControl.enabled)
+    private val _attenuation = mutableFloatStateOf(SingAlongControl.attenuation)
+    private val _vocalBandOnly = mutableStateOf(SingAlongControl.vocalBandOnly)
+
+    var enabled: Boolean
+        get() = _enabled.value
+        set(value) {
+            _enabled.value = value
+            SingAlongControl.enabled = value
+        }
+
+    var attenuation: Float
+        get() = _attenuation.floatValue
+        set(value) {
+            val clamped = value.coerceIn(0f, 1f)
+            _attenuation.floatValue = clamped
+            SingAlongControl.attenuation = clamped
+        }
+
+    var vocalBandOnly: Boolean
+        get() = _vocalBandOnly.value
+        set(value) {
+            _vocalBandOnly.value = value
+            SingAlongControl.vocalBandOnly = value
+        }
 
     fun reset() {
         enabled = false
