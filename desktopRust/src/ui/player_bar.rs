@@ -384,12 +384,12 @@ impl Render for PlayerBar {
                     "Sing".to_owned()
                 };
                 let pill_bg = if sing.enabled {
-                    p.scheme.primary
+                    theme.scheme.primary
                 } else {
                     ink.opacity(0.10)
                 };
                 let pill_ink = if sing.enabled {
-                    p.scheme.on_primary
+                    theme.scheme.on_primary
                 } else {
                     ink
                 };
