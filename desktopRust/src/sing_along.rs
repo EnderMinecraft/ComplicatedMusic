@@ -27,11 +27,56 @@ const LOW_CUT_HZ: f32 = 220.0;
 const HIGH_CUT_HZ: f32 = 4_200.0;
 const PCM16_INV: f32 = 1.0 / 32768.0;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum SingAlongModel {
+    #[default]
+    Legacy,
+    OpenUnmix,
+    MdxNet,
+    HtDemucs,
+}
+
+impl SingAlongModel {
+    pub const ALL: [Self; 4] = [Self::Legacy, Self::OpenUnmix, Self::MdxNet, Self::HtDemucs];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Legacy => "legacy",
+            Self::OpenUnmix => "open-unmix",
+            Self::MdxNet => "mdx-net",
+            Self::HtDemucs => "htdemucs",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Legacy => "Legacy",
+            Self::OpenUnmix => "Open-Unmix",
+            Self::MdxNet => "MDX-Net",
+            Self::HtDemucs => "HTDemucs",
+        }
+    }
+
+    pub fn size_label(self) -> &'static str {
+        match self {
+            Self::Legacy => "0 MB · Instant",
+            Self::OpenUnmix => "~25 MB · Lite",
+            Self::MdxNet => "~45 MB · Balanced",
+            Self::HtDemucs => "~95 MB · Best",
+        }
+    }
+
+    pub fn is_ready(self) -> bool {
+        self == Self::Legacy
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SingAlongConfig {
     pub enabled: bool,
     pub attenuation: f32,
     pub vocal_band_only: bool,
+    pub model: SingAlongModel,
 }
 
 impl Global for SingAlongConfig {}
@@ -42,6 +87,7 @@ impl Default for SingAlongConfig {
             enabled: false,
             attenuation: 0.65,
             vocal_band_only: true,
+            model: SingAlongModel::Legacy,
         }
     }
 }
@@ -65,8 +111,8 @@ impl SingAlongConfig {
 
     pub fn to_json(&self) -> String {
         format!(
-            "{{\n  \"enabled\": {},\n  \"attenuation\": {:.3},\n  \"vocalBandOnly\": {}\n}}",
-            self.enabled, self.attenuation, self.vocal_band_only
+            "{{\n  \"enabled\": {},\n  \"attenuation\": {:.3},\n  \"vocalBandOnly\": {},\n  \"model\": \"{}\"\n}}",
+            self.enabled, self.attenuation, self.vocal_band_only, self.model.id()
         )
     }
 }
@@ -181,6 +227,7 @@ mod tests {
                 enabled: true,
                 attenuation: 1.0,
                 vocal_band_only: false,
+                model: SingAlongModel::Legacy,
             },
         );
         for s in buf {
@@ -199,6 +246,7 @@ mod tests {
                 enabled: true,
                 attenuation: 1.0,
                 vocal_band_only: false,
+                model: SingAlongModel::Legacy,
             },
         );
         for (a, b) in buf.iter().zip(orig.iter()) {

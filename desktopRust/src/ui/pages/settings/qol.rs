@@ -489,8 +489,7 @@ pub fn qol(rows: &Rows, cx: &App) -> SettingGroup {
             let sing = SingAlongConfig::current(cx);
             let page_sl = rows.page.clone();
             let page_live = rows.page.clone();
-            let slider_w = (rows.width - 64.).max(180.);
-            EffectSlider::new("qol-singalong-pct", sing.attenuation, (0., 1.), slider_w, move |v, _, cx| {
+            let slider = EffectSlider::new("qol-singalong-pct", sing.attenuation, (0., 1.), 220., move |v, _, cx| {
                 let mut next = SingAlongConfig::current(cx);
                 next.attenuation = v.clamp(0., 1.);
                 next.enabled = next.attenuation > 0.005;
@@ -519,7 +518,14 @@ pub fn qol(rows: &Rows, cx: &App) -> SettingGroup {
                 next.enabled = next.attenuation > 0.005;
                 SingAlongConfig::set(next, cx);
                 let _ = page_live.update(cx, |_, cx| cx.notify());
-            })
+            });
+            SettingItem::new(
+                "qol-singalong-pct-row",
+                "Vocal attenuation",
+                format!("{:.0}% center attenuation", sing.attenuation * 100.),
+            )
+            .small_subtitle()
+            .trailing(slider)
         })
         .row({
             let scheme = &Theme::current(cx).scheme;
