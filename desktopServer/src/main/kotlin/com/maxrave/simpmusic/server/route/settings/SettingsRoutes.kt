@@ -282,3 +282,14 @@ private data class SingAlongChangeDto(
     val vocalBandOnly: Boolean = true,
     val model: String = SingAlongModel.LEGACY.id,
 )
+
+@Serializable
+private data class SingAlongDownloadDto(
+    val model: String? = null,
+)
+
+@Serializable
+private data class SingAlongSeparateDto(
+    val source: String,
+    val trackId: String? = null,
+)
