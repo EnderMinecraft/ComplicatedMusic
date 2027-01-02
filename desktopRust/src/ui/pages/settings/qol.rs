@@ -20,13 +20,14 @@
 //! Quality-of-life toggles for the Stage fullscreen layout and animation tuning.
 //! All values are stored locally in `stage_anim.json` without backend changes.
 
-use super::rows::Rows;
+use super::{rows::Rows, store};
 use crate::{
     components::{
         lyrics::page::StageAnimConfig,
         setting::{SettingGroup, SettingItem},
         text::Text as UiText,
     },
+    api,
     effects::LiquidGlassConfig,
     sing_along::SingAlongConfig,
     theme::{Theme, css, typography::Role},
@@ -382,6 +383,11 @@ pub fn qol(rows: &Rows, cx: &App) -> SettingGroup {
                         next.enabled = value > 0.0;
                         next.attenuation = value;
                         SingAlongConfig::set(next, cx);
+                        store::run(
+                            move |client| api::settings::set_sing_along(client, next.enabled, next.attenuation, next.vocal_band_only),
+                            cx,
+                            |_, _| {},
+                        );
                         session::toast(format!("Sing-along: {label}"), cx);
                         let _ = page_b.update(cx, |_, cx| cx.notify());
                     })
@@ -410,6 +416,11 @@ pub fn qol(rows: &Rows, cx: &App) -> SettingGroup {
                     let mut next = SingAlongConfig::current(cx);
                     next.vocal_band_only = !next.vocal_band_only;
                     SingAlongConfig::set(next, cx);
+                    store::run(
+                        move |client| api::settings::set_sing_along(client, next.enabled, next.attenuation, next.vocal_band_only),
+                        cx,
+                        |_, _| {},
+                    );
                     let _ = page_v.update(cx, |_, cx| cx.notify());
                 })
                 .child(UiText::new("Vocal band").role(Role::LabelSmall).color(band_ink));
@@ -424,7 +435,7 @@ pub fn qol(rows: &Rows, cx: &App) -> SettingGroup {
                     }
                 )
             } else {
-                "Off (mid-side DSP ready for PCM audio hook)".to_string()
+                "Off (live mpv mid-side vocal filter)".to_string()
             };
             let toggle_btn = div()
                 .id("qol-singalong-toggle")
@@ -443,6 +454,11 @@ pub fn qol(rows: &Rows, cx: &App) -> SettingGroup {
                     let mut next = SingAlongConfig::current(cx);
                     next.enabled = !next.enabled;
                     SingAlongConfig::set(next, cx);
+                    store::run(
+                        move |client| api::settings::set_sing_along(client, next.enabled, next.attenuation, next.vocal_band_only),
+                        cx,
+                        |_, _| {},
+                    );
                     let _ = page_s.update(cx, |_, cx| cx.notify());
                 })
                 .child(

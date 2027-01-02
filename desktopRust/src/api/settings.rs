@@ -186,6 +186,23 @@ pub fn set_ai_key(client: &Client, key: &str) -> Request<()> {
     client.post("/settings/ai-key", &json!({ "value": key }))
 }
 
+/// Sends live Sing-Along vocal dial state to the desktop server / mpv audio filter chain.
+pub fn set_sing_along(
+    client: &Client,
+    enabled: bool,
+    attenuation: f32,
+    vocal_band_only: bool,
+) -> Request<()> {
+    client.post(
+        "/settings/sing-along",
+        &json!({
+            "enabled": enabled,
+            "attenuation": attenuation,
+            "vocalBandOnly": vocal_band_only,
+        }),
+    )
+}
+
 /// Whose switch it is.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum AiUser {

@@ -25,6 +25,7 @@ import com.maxrave.domain.data.model.blocked.BlockedSong
 import com.maxrave.domain.data.model.lyrics.LyricsSource
 import com.maxrave.domain.data.model.lyrics.LyricsSourceSetting
 import com.maxrave.domain.data.player.EqualizerSettings
+import com.maxrave.domain.data.player.SingAlongControl
 import com.maxrave.domain.manager.DataStoreManager
 import com.maxrave.domain.manager.DataStoreManager.Values.FALSE
 import com.maxrave.domain.manager.DataStoreManager.Values.TRUE
@@ -162,6 +163,13 @@ private fun Route.rowRoutes(
         call.respondJson(SettingCountDto(jobs.setAutoDownloadLikedSongs(enabled)))
     }
     postCommand("/sync-follow") { jobs.setSyncFollowToYouTube(it.decodeBody<SettingSwitchDto>().enabled) }
+    postCommand("/sing-along") { body ->
+        val dto = body.decodeBody<SingAlongChangeDto>()
+        SingAlongControl.enabled = dto.enabled
+        SingAlongControl.attenuation = dto.attenuation.coerceIn(0f, 1f)
+        SingAlongControl.vocalBandOnly = dto.vocalBandOnly
+        audio.refreshEffects()
+    }
     postCommand("/unblock-song") { blocked.setSongBlocked(BlockedSong(videoId = it.decodeBody<SettingValueDto>().value, title = ""), false) }
     postCommand("/unblock-artist") { body ->
         val artist = body.decodeBody<SettingBlockedArtistDto>()
@@ -229,3 +237,11 @@ private fun Route.equalizerRoutes(equalizer: EqualizerRepository, autoEq: AutoEq
         }
     }
 }
+
+
+@kotlinx.serialization.Serializable
+private data class SingAlongChangeDto(
+    val enabled: Boolean,
+    val attenuation: Float,
+    val vocalBandOnly: Boolean = true,
+)

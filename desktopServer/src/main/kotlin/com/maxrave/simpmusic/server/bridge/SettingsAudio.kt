@@ -75,6 +75,10 @@ internal class SettingsAudio(
         }
     }
 
+    suspend fun refreshEffects() {
+        player.setAudioEffects(audioEffects(stored(effectKeys)))
+    }
+
     suspend fun hear(change: EqualizerChangeDto) {
         val enabled = dataStore.equalizerEnabled.first() == DataStoreManager.TRUE
         val playing = equalizer.settings.first()
