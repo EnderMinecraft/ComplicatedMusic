@@ -26,6 +26,7 @@ import com.maxrave.domain.data.model.lyrics.LyricsSource
 import com.maxrave.domain.data.model.lyrics.LyricsSourceSetting
 import com.maxrave.domain.data.player.EqualizerSettings
 import com.maxrave.domain.data.player.SingAlongControl
+import com.maxrave.domain.data.player.SingAlongModel
 import com.maxrave.domain.manager.DataStoreManager
 import com.maxrave.domain.manager.DataStoreManager.Values.FALSE
 import com.maxrave.domain.manager.DataStoreManager.Values.TRUE
@@ -40,6 +41,8 @@ import com.maxrave.domain.repository.UpdateRepository
 import com.maxrave.ktorext.network.AppNetwork
 import com.maxrave.ktorext.network.DohProbe
 import com.maxrave.ktorext.network.DohProbeResult
+import com.maxrave.simpmusic.server.audio.SingAlongOnnxService
+import com.simpmusic.media_jvm.mpv.MpvPlayerAdapter
 import com.maxrave.simpmusic.server.bridge.EqualizerChangeDto
 import com.maxrave.simpmusic.server.bridge.EqualizerPresetDto
 import com.maxrave.simpmusic.server.bridge.ImportFileDto
@@ -133,7 +136,40 @@ internal fun Route.settingsRoutes(
             SingAlongControl.enabled = dto.enabled
             SingAlongControl.attenuation = dto.attenuation.coerceIn(0f, 1f)
             SingAlongControl.vocalBandOnly = dto.vocalBandOnly
+            SingAlongControl.model = SingAlongModel.fromId(dto.model)
             audio.refreshEffects()
+        }
+        get("/sing-along/status") {
+            call.respondJson(SingAlongOnnxService.status())
+        }
+        post("/sing-along/download") {
+            val body = call.receiveText().trim()
+            val modelId = if (body.isNotEmpty() && body != "{}") body.decodeBody<SingAlongDownloadDto>().model else null
+            call.respondJson(SingAlongOnnxService.startDownload(modelId))
+        }
+        post("/sing-along/separate") {
+            val dto = call.receiveText().decodeBody<SingAlongSeparateDto>()
+            SingAlongOnnxService.onStemReady = { stemPath ->
+                audio.applySingAlongStem(stemPath)
+            }
+            call.respondJson(SingAlongOnnxService.startSeparation(dto.source, dto.trackId))
+        }
+        post("/sing-along/install-ffmpeg") {
+            call.respondJson(SingAlongOnnxService.startFfmpegInstall())
+        }
+        post("/sing-along/separate-current") {
+            val mpv = handler.player as? MpvPlayerAdapter
+            val source = mpv?.currentAudioSourceUrl()
+            val trackId = handler.player.currentMediaItem?.mediaId
+            if (source.isNullOrBlank()) {
+                throw HttpFailure(HttpStatusCode.Conflict, "No active track URL loaded in mpv yet. Play a song first.")
+            }
+            SingAlongControl.enabled = true
+            SingAlongControl.model = SingAlongModel.MDX_NET
+            SingAlongOnnxService.onStemReady = { stemPath ->
+                audio.applySingAlongStem(stemPath)
+            }
+            call.respondJson(SingAlongOnnxService.startSeparation(source, trackId))
         }
         equalizerRoutes(equalizer, autoEq, audio)
         serviceRoutes(dataStore, discord)
@@ -244,4 +280,5 @@ private data class SingAlongChangeDto(
     val enabled: Boolean,
     val attenuation: Float,
     val vocalBandOnly: Boolean = true,
+    val model: String = SingAlongModel.LEGACY.id,
 )

@@ -275,6 +275,8 @@ dependencies {
     implementation(platform(libs.koin.bom))
     implementation(libs.koin.jvm)
     implementation(libs.nucleus.core.runtime)
+    // Desktop AI vocal separation (MDX-Net ONNX Runtime; bundles linux-x64 and win-x64 natives).
+    implementation("com.microsoft.onnxruntime:onnxruntime:1.24.2")
     runtimeOnly(libs.org.json)
 
     testImplementation(libs.junit)

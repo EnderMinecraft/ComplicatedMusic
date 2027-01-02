@@ -56,3 +56,7 @@
     *;
 }
 -dontnote **$$serializer
+
+# ONNX Runtime JNI classes used by SingAlongOnnxService.
+-keep class ai.onnxruntime.** { *; }
+-dontwarn ai.onnxruntime.**

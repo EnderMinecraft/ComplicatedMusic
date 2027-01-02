@@ -192,6 +192,7 @@ pub fn set_sing_along(
     enabled: bool,
     attenuation: f32,
     vocal_band_only: bool,
+    model: &str,
 ) -> Request<()> {
     client.post(
         "/settings/sing-along",
@@ -199,7 +200,60 @@ pub fn set_sing_along(
             "enabled": enabled,
             "attenuation": attenuation,
             "vocalBandOnly": vocal_band_only,
+            "model": model,
         }),
+    )
+}
+
+/// Runtime state of Desktop ONNX Runtime (`MDX-Net`) vocal separation on the server.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SingAlongStatus {
+    pub model: String,
+    pub installed: bool,
+    pub downloading: bool,
+    pub progress: i32,
+    pub separating: bool,
+    pub separation_progress: i32,
+    pub ffmpeg_available: bool,
+    pub ffmpeg_source: Option<String>,
+    #[serde(default)]
+    pub ffmpeg_installing: bool,
+    #[serde(default)]
+    pub ffmpeg_install_progress: i32,
+    pub model_file: String,
+    pub model_size_mb: i32,
+    pub active_stem_path: Option<String>,
+    pub error: Option<String>,
+}
+
+pub fn sing_along_status(client: &Client) -> Request<SingAlongStatus> {
+    client.get("/settings/sing-along/status", &[])
+}
+
+pub fn download_sing_along_model(client: &Client, model: &str) -> Request<SingAlongStatus> {
+    client.post_for(
+        "/settings/sing-along/download",
+        &json!({ "model": model }),
+    )
+}
+
+pub fn install_ffmpeg(client: &Client) -> Request<SingAlongStatus> {
+    client.post_for("/settings/sing-along/install-ffmpeg", &json!({}))
+}
+
+pub fn separate_current_track(client: &Client) -> Request<SingAlongStatus> {
+    client.post_for("/settings/sing-along/separate-current", &json!({}))
+}
+
+pub fn separate_sing_along_track(
+    client: &Client,
+    source: &str,
+    track_id: Option<&str>,
+) -> Request<SingAlongStatus> {
+    client.post_for(
+        "/settings/sing-along/separate",
+        &json!({ "source": source, "trackId": track_id }),
     )
 }
 

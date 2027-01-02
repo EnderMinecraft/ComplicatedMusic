@@ -33,6 +33,9 @@ import com.maxrave.domain.data.player.ReverbEffect
 import com.maxrave.domain.data.player.ReverbPreset
 import com.maxrave.domain.manager.DataStoreManager
 import com.maxrave.domain.mediaservice.player.MediaPlayerInterface
+import com.maxrave.domain.data.player.SingAlongControl
+import com.maxrave.domain.data.player.SingAlongModel
+import com.simpmusic.media_jvm.mpv.MpvPlayerAdapter
 import com.maxrave.domain.repository.EqualizerRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.Serializable
@@ -76,7 +79,24 @@ internal class SettingsAudio(
     }
 
     suspend fun refreshEffects() {
+        if (player is MpvPlayerAdapter) {
+            val targetStem =
+                SingAlongControl.activeStemPath?.takeIf {
+                    SingAlongControl.enabled && SingAlongControl.model == SingAlongModel.MDX_NET
+                }
+            player.applySingAlongStem(targetStem)
+        }
         player.setAudioEffects(audioEffects(stored(effectKeys)))
+    }
+
+    fun applySingAlongStem(stemPath: String?) {
+        if (player is MpvPlayerAdapter) {
+            val target =
+                stemPath?.takeIf {
+                    SingAlongControl.enabled && SingAlongControl.model == SingAlongModel.MDX_NET
+                }
+            player.applySingAlongStem(target)
+        }
     }
 
     suspend fun hear(change: EqualizerChangeDto) {

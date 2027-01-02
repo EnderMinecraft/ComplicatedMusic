@@ -595,4 +595,186 @@ pub fn qol(rows: &Rows, cx: &App) -> SettingGroup {
                         .child(model_btn("qol-sing-model-demucs", SingAlongModel::HtDemucs)),
                 )
         })
+        .row({
+            let scheme = &Theme::current(cx).scheme;
+            let btn_bg = scheme.surface_container_highest;
+            let btn_ink = scheme.on_surface;
+            let dl_btn = div()
+                .id("qol-sing-download-mdx")
+                .cursor_pointer()
+                .px(px(10.))
+                .py(px(5.))
+                .rounded(px(8.))
+                .bg(scheme.primary_container)
+                .hover(|s| s.opacity(0.85))
+                .on_click(|_, _, cx| {
+                    cx.stop_propagation();
+                    let Some(client) = session::client(cx) else {
+                        return;
+                    };
+                    let answer = api::settings::download_sing_along_model(
+                        &client.patient(),
+                        SingAlongModel::MdxNet.id(),
+                    );
+                    cx.spawn(async move |cx| {
+                        let answer = answer.await;
+                        let _ = cx.update(|cx| {
+                            let msg = match answer {
+                                Ok(status) => {
+                                    if let Some(err) = status.error {
+                                        format!("MDX-Net error: {err}")
+                                    } else if status.installed {
+                                        format!("{} ready ({} MB)", status.model_file, status.model_size_mb)
+                                    } else if status.downloading {
+                                        format!("Downloading {} ({}%)…", status.model_file, status.progress)
+                                    } else {
+                                        "MDX-Net download requested".to_string()
+                                    }
+                                }
+                                Err(err) => format!("MDX-Net download failed: {err}"),
+                            };
+                            session::toast(msg, cx);
+                        });
+                    })
+                    .detach();
+                })
+                .child(UiText::new("Download MDX-Net").role(Role::LabelSmall).color(scheme.on_primary_container));
+            let status_btn = div()
+                .id("qol-sing-check-status")
+                .cursor_pointer()
+                .px(px(10.))
+                .py(px(5.))
+                .rounded(px(8.))
+                .bg(btn_bg)
+                .hover(|s| s.opacity(0.85))
+                .on_click(|_, _, cx| {
+                    cx.stop_propagation();
+                    let Some(client) = session::client(cx) else {
+                        return;
+                    };
+                    let answer = api::settings::sing_along_status(&client.patient());
+                    cx.spawn(async move |cx| {
+                        let answer = answer.await;
+                        let _ = cx.update(|cx| {
+                            let msg = match answer {
+                                Ok(status) => {
+                                    let ff = if status.ffmpeg_installing {
+                                        format!("ffmpeg installing {}%", status.ffmpeg_install_progress)
+                                    } else if status.ffmpeg_available {
+                                        format!("ffmpeg ok ({})", status.ffmpeg_source.as_deref().unwrap_or("ready"))
+                                    } else {
+                                        "ffmpeg missing".to_string()
+                                    };
+                                    if let Some(err) = status.error {
+                                        format!("MDX-Net: {err} ({ff})")
+                                    } else if status.separating {
+                                        format!("Separating stem ({}%) · {ff}", status.separation_progress)
+                                    } else if status.downloading {
+                                        format!("Downloading {} ({}%) · {ff}", status.model_file, status.progress)
+                                    } else if status.installed {
+                                        format!("{} installed · {ff}", status.model_file)
+                                    } else {
+                                        format!("{} not installed (~{} MB) · {ff}", status.model_file, status.model_size_mb)
+                                    }
+                                }
+                                Err(err) => format!("Could not read MDX-Net status: {err}"),
+                            };
+                            session::toast(msg, cx);
+                        });
+                    })
+                    .detach();
+                })
+                .child(UiText::new("Status").role(Role::LabelSmall).color(btn_ink));
+            let ffmpeg_btn = div()
+                .id("qol-sing-install-ffmpeg")
+                .cursor_pointer()
+                .px(px(10.))
+                .py(px(5.))
+                .rounded(px(8.))
+                .bg(btn_bg)
+                .hover(|s| s.opacity(0.85))
+                .on_click(|_, _, cx| {
+                    cx.stop_propagation();
+                    let Some(client) = session::client(cx) else {
+                        return;
+                    };
+                    let answer = api::settings::install_ffmpeg(&client.patient());
+                    cx.spawn(async move |cx| {
+                        let answer = answer.await;
+                        let _ = cx.update(|cx| {
+                            let msg = match answer {
+                                Ok(status) => {
+                                    if let Some(err) = status.error {
+                                        format!("ffmpeg: {err}")
+                                    } else if status.ffmpeg_available {
+                                        let src = status.ffmpeg_source.as_deref().unwrap_or("ready");
+                                        format!("ffmpeg already available ({src})")
+                                    } else if status.ffmpeg_installing {
+                                        format!("Installing ffmpeg ({}%)…", status.ffmpeg_install_progress)
+                                    } else {
+                                        "ffmpeg install requested".to_string()
+                                    }
+                                }
+                                Err(err) => format!("ffmpeg install failed: {err}"),
+                            };
+                            session::toast(msg, cx);
+                        });
+                    })
+                    .detach();
+                })
+                .child(UiText::new("Install ffmpeg").role(Role::LabelSmall).color(btn_ink));
+            let sep_btn = div()
+                .id("qol-sing-separate-current")
+                .cursor_pointer()
+                .px(px(10.))
+                .py(px(5.))
+                .rounded(px(8.))
+                .bg(scheme.primary)
+                .hover(|s| s.opacity(0.85))
+                .on_click(|_, _, cx| {
+                    cx.stop_propagation();
+                    let Some(client) = session::client(cx) else {
+                        return;
+                    };
+                    let answer = api::settings::separate_current_track(&client.patient());
+                    cx.spawn(async move |cx| {
+                        let answer = answer.await;
+                        let _ = cx.update(|cx| {
+                            let msg = match answer {
+                                Ok(status) => {
+                                    if let Some(err) = status.error {
+                                        format!("Stem error: {err}")
+                                    } else if status.separating {
+                                        format!("Separating current track ({}%)…", status.separation_progress)
+                                    } else if status.active_stem_path.is_some() {
+                                        "Cached MDX-Net stem swapped into mpv".to_string()
+                                    } else {
+                                        "MDX-Net separation started".to_string()
+                                    }
+                                }
+                                Err(err) => format!("Could not separate track: {err}"),
+                            };
+                            session::toast(msg, cx);
+                        });
+                    })
+                    .detach();
+                })
+                .child(UiText::new("Separate track").role(Role::LabelSmall).color(scheme.on_primary));
+            SettingItem::new(
+                "qol-singalong-onnx",
+                "Desktop AI runtime (ONNX MDX-Net)",
+                "Download model + ffmpeg once, then click Separate track to auto-swap into mpv",
+            )
+            .small_subtitle()
+            .trailing(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(5.))
+                    .child(dl_btn)
+                    .child(ffmpeg_btn)
+                    .child(sep_btn)
+                    .child(status_btn),
+            )
+        })
 }
