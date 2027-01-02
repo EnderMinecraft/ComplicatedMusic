@@ -128,6 +128,13 @@ internal fun Route.settingsRoutes(
             call.respondJson(SettingSwitchDto(!refused))
         }
         rowRoutes(dataStore, blocked, common, updates, jobs)
+        postCommand("/sing-along") { body ->
+            val dto = body.decodeBody<SingAlongChangeDto>()
+            SingAlongControl.enabled = dto.enabled
+            SingAlongControl.attenuation = dto.attenuation.coerceIn(0f, 1f)
+            SingAlongControl.vocalBandOnly = dto.vocalBandOnly
+            audio.refreshEffects()
+        }
         equalizerRoutes(equalizer, autoEq, audio)
         serviceRoutes(dataStore, discord)
     }
@@ -163,13 +170,6 @@ private fun Route.rowRoutes(
         call.respondJson(SettingCountDto(jobs.setAutoDownloadLikedSongs(enabled)))
     }
     postCommand("/sync-follow") { jobs.setSyncFollowToYouTube(it.decodeBody<SettingSwitchDto>().enabled) }
-    postCommand("/sing-along") { body ->
-        val dto = body.decodeBody<SingAlongChangeDto>()
-        SingAlongControl.enabled = dto.enabled
-        SingAlongControl.attenuation = dto.attenuation.coerceIn(0f, 1f)
-        SingAlongControl.vocalBandOnly = dto.vocalBandOnly
-        audio.refreshEffects()
-    }
     postCommand("/unblock-song") { blocked.setSongBlocked(BlockedSong(videoId = it.decodeBody<SettingValueDto>().value, title = ""), false) }
     postCommand("/unblock-artist") { body ->
         val artist = body.decodeBody<SettingBlockedArtistDto>()
