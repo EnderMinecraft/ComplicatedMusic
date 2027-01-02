@@ -325,25 +325,25 @@ private val TintedDarkVeil = Color(0xFF666666)
  * Backed by Compose snapshot state so preset/slider changes redraw glass surfaces without recomposition.
  */
 object LiquidGlassConfig {
-    var bevelWidth by mutableFloatStateOf(1.0f)
-    var bevelDepth by mutableFloatStateOf(1.0f)
-    var ior by mutableFloatStateOf(1.5f)
-    var dispersion by mutableFloatStateOf(0.35f)
-    var specular by mutableFloatStateOf(1.0f)
-    var fresnel by mutableFloatStateOf(0.6f)
-    var fluidStrength by mutableFloatStateOf(0.5f)
-    var tiltDegrees by mutableFloatStateOf(3.5f)
+    var bevelWidth by mutableFloatStateOf(1.05f)
+    var bevelDepth by mutableFloatStateOf(1.1f)
+    var ior by mutableFloatStateOf(1.6f)
+    var dispersion by mutableFloatStateOf(0.55f)
+    var specular by mutableFloatStateOf(1.25f)
+    var fresnel by mutableFloatStateOf(0.78f)
+    var fluidStrength by mutableFloatStateOf(0.55f)
+    var tiltDegrees by mutableFloatStateOf(3.8f)
     var shadowStrength by mutableFloatStateOf(0.35f)
 
     fun applyDefault() {
-        bevelWidth = 1.0f
-        bevelDepth = 1.0f
-        ior = 1.5f
-        dispersion = 0.35f
-        specular = 1.0f
-        fresnel = 0.6f
-        fluidStrength = 0.5f
-        tiltDegrees = 3.5f
+        bevelWidth = 1.05f
+        bevelDepth = 1.1f
+        ior = 1.6f
+        dispersion = 0.55f
+        specular = 1.25f
+        fresnel = 0.78f
+        fluidStrength = 0.55f
+        tiltDegrees = 3.8f
         shadowStrength = 0.35f
     }
 
@@ -503,30 +503,7 @@ fun Modifier.drawInteractiveGlass(
                 // Stay "đục đen": darken more as the background brightens so the glass never washes
                 // out to white (shared by the bottom bar capsule, search FAB and detail-screen pills).
                 drawGlassVeil(isDark, lerp(minScrim, maxScrim, ((luminance() - 0.3f) / 0.5f).coerceIn(0f, 1f)))
-                // Subtle chromatic dispersion + Fresnel/specular rim overlay (matches glass_rim.wgsl).
-                val disp = LiquidGlassConfig.dispersion.coerceIn(0f, 1f)
-                val spec = LiquidGlassConfig.specular.coerceIn(0f, 2f)
-                val fres = LiquidGlassConfig.fresnel.coerceIn(0f, 1f)
-                if (spec > 0.01f && (disp > 0.01f || fres > 0.01f)) {
-                    val rimAlpha = (0.09f * spec * (0.45f + 0.55f * fres)).coerceIn(0f, 0.28f)
-                    val prismAlpha = (0.07f * disp * spec).coerceIn(0f, 0.18f)
-                    drawRect(
-                        brush =
-                            Brush.linearGradient(
-                                colors =
-                                    listOf(
-                                        Color.White.copy(alpha = rimAlpha),
-                                        Color(0xFFFF6B6B).copy(alpha = prismAlpha),
-                                        Color.Transparent,
-                                        Color(0xFF4CC9F0).copy(alpha = prismAlpha),
-                                        Color.White.copy(alpha = rimAlpha * 0.55f),
-                                    ),
-                                start = Offset.Zero,
-                                end = Offset(size.width, size.height),
-                            ),
-                        blendMode = BlendMode.Plus,
-                    )
-                }
+                drawLiquidGlassRimOverlay()
                 val press = interaction?.pressProgress ?: 0f
                 if (press > 0f) {
                     val fluid = LiquidGlassConfig.fluidStrength.coerceIn(0f, 1f)
@@ -649,5 +626,36 @@ private suspend inline fun AwaitPointerEventScope.awaitDragOrUp(pointerId: Point
                 return dragEvent
             }
         }
+    }
+}
+
+
+/**
+ * Shared chromatic dispersion + Fresnel/specular rim overlay (parity with `glass_rim.wgsl`),
+ * used by both [Modifier.liquidGlass] and platform `LiquidGlassTabBar` active pills.
+ */
+internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawLiquidGlassRimOverlay() {
+    val disp = LiquidGlassConfig.dispersion.coerceIn(0f, 1f)
+    val spec = LiquidGlassConfig.specular.coerceIn(0f, 2f)
+    val fres = LiquidGlassConfig.fresnel.coerceIn(0f, 1f)
+    if (spec > 0.01f && (disp > 0.01f || fres > 0.01f)) {
+        val rimAlpha = (0.13f * spec * (0.45f + 0.55f * fres)).coerceIn(0f, 0.34f)
+        val prismAlpha = (0.11f * disp * spec).coerceIn(0f, 0.24f)
+        drawRect(
+            brush =
+                Brush.linearGradient(
+                    colors =
+                        listOf(
+                            Color.White.copy(alpha = rimAlpha),
+                            Color(0xFFFF6B6B).copy(alpha = prismAlpha),
+                            Color.Transparent,
+                            Color(0xFF4CC9F0).copy(alpha = prismAlpha),
+                            Color.White.copy(alpha = rimAlpha * 0.6f),
+                        ),
+                    start = Offset.Zero,
+                    end = Offset(size.width, size.height),
+                ),
+            blendMode = BlendMode.Plus,
+        )
     }
 }

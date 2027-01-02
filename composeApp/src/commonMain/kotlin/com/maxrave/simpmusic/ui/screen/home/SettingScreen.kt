@@ -189,6 +189,11 @@ import com.maxrave.simpmusic.ui.component.SettingGroup
 import com.maxrave.simpmusic.ui.component.SettingGroupShape
 import com.maxrave.simpmusic.ui.component.settingGroupBackground
 import com.maxrave.simpmusic.ui.component.SettingItem
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import com.maxrave.simpmusic.audio.SingAlongState
+import com.maxrave.simpmusic.ui.component.LiquidGlassConfig
 import com.maxrave.simpmusic.ui.component.LiquidGlassLook
 import com.maxrave.simpmusic.ui.component.summary
 import com.maxrave.simpmusic.ui.theme.TextSize
@@ -1388,6 +1393,62 @@ fun SettingScreen(
                                     smallSubtitle = true,
                                 )
                                 LiquidGlassLookSlider(stored = liquidGlassTint, onCommit = viewModel::setLiquidGlassTint)
+                                val clipboard = LocalClipboardManager.current
+                                val iorTxt = ((LiquidGlassConfig.ior * 100).toInt() / 100f)
+                                val bevelWTxt = ((LiquidGlassConfig.bevelWidth * 100).toInt() / 100f)
+                                val bevelDTxt = ((LiquidGlassConfig.bevelDepth * 100).toInt() / 100f)
+                                val dispTxt = ((LiquidGlassConfig.dispersion * 100).toInt() / 100f)
+                                SettingItem(
+                                    title = "Liquid Glass presets",
+                                    subtitle = "IOR $iorTxt · Bevel $bevelWTxt/$bevelDTxt · Dispersion $dispTxt",
+                                    smallSubtitle = true,
+                                )
+                                Row(
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState())
+                                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    TextButton(onClick = { LiquidGlassConfig.applyDefault() }) { Text("Default") }
+                                    TextButton(onClick = { LiquidGlassConfig.applyClear() }) { Text("Clear") }
+                                    TextButton(onClick = { LiquidGlassConfig.applyFrost() }) { Text("Frost") }
+                                    TextButton(onClick = { LiquidGlassConfig.applyPrism() }) { Text("Prism") }
+                                    TextButton(onClick = { clipboard.setText(AnnotatedString(LiquidGlassConfig.toJson())) }) { Text("Copy JSON") }
+                                }
+                            }
+                        }
+                        SettingItem(
+                            title = "Sing-along vocal dial",
+                            subtitle =
+                                if (SingAlongState.enabled) {
+                                    "${(SingAlongState.attenuation * 100).toInt()}% center attenuation" +
+                                        if (SingAlongState.vocalBandOnly) " · 220 Hz–4.2 kHz" else " · full band"
+                                } else {
+                                    "Off (mid-side DSP ready for PCM audio hook)"
+                                },
+                            smallSubtitle = true,
+                            switch = (SingAlongState.enabled to { SingAlongState.enabled = it }),
+                        )
+                        AnimatedVisibility(visible = SingAlongState.enabled) {
+                            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+                                androidx.compose.material3.Slider(
+                                    value = SingAlongState.attenuation,
+                                    onValueChange = { SingAlongState.attenuation = it },
+                                    valueRange = 0f..1f,
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    TextButton(onClick = { SingAlongState.attenuation = 0.35f }) { Text("35%") }
+                                    TextButton(onClick = { SingAlongState.attenuation = 0.65f }) { Text("65%") }
+                                    TextButton(onClick = { SingAlongState.attenuation = 1.0f }) { Text("100%") }
+                                    TextButton(onClick = { SingAlongState.vocalBandOnly = !SingAlongState.vocalBandOnly }) {
+                                        Text(if (SingAlongState.vocalBandOnly) "Vocal band: On" else "Vocal band: Off")
+                                    }
+                                }
                             }
                         }
                         SettingItem(

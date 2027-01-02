@@ -86,14 +86,14 @@ impl Default for LiquidGlassConfig {
 impl LiquidGlassConfig {
     pub fn preset_default() -> Self {
         Self {
-            bevel_width: 1.0,
-            bevel_depth: 1.0,
-            ior: 1.5,
-            dispersion: 0.35,
-            specular: 1.0,
-            fresnel: 0.6,
-            fluid_strength: 0.5,
-            tilt_degrees: 3.5,
+            bevel_width: 1.05,
+            bevel_depth: 1.1,
+            ior: 1.6,
+            dispersion: 0.55,
+            specular: 1.25,
+            fresnel: 0.78,
+            fluid_strength: 0.55,
+            tilt_degrees: 3.8,
             shadow_strength: 0.35,
         }
     }

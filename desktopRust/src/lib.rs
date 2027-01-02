@@ -23,6 +23,7 @@ pub mod api;
 pub mod artwork;
 pub mod components;
 pub mod effects;
+pub mod sing_along;
 #[cfg(feature = "hot")]
 mod hot;
 pub mod i18n;

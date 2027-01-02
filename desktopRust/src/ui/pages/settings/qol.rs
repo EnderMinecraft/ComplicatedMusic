@@ -28,6 +28,7 @@ use crate::{
         text::Text as UiText,
     },
     effects::LiquidGlassConfig,
+    sing_along::SingAlongConfig,
     theme::{Theme, css, typography::Role},
     ui::session,
 };
@@ -348,5 +349,122 @@ pub fn qol(rows: &Rows, cx: &App) -> SettingGroup {
                     .child(preset_btn("qol-glass-prism", "Prism", LiquidGlassConfig::preset_prism()))
                     .child(copy_json),
             )
+        })
+        .item({
+            let sing = SingAlongConfig::current(cx);
+            let page_s = rows.page.clone();
+            let page_v = rows.page.clone();
+            let step_btn = |id: &'static str, label: &'static str, value: f32| {
+                let active = sing.enabled && (sing.attenuation - value).abs() < 0.05;
+                let bg = if active {
+                    cx.theme().primary
+                } else {
+                    cx.theme().on_surface.opacity(0.08)
+                };
+                let ink = if active {
+                    cx.theme().on_primary
+                } else {
+                    cx.theme().on_surface
+                };
+                let page_b = rows.page.clone();
+                div()
+                    .id(id)
+                    .cursor_pointer()
+                    .px(px(8.))
+                    .py(px(5.))
+                    .rounded(px(8.))
+                    .bg(bg)
+                    .hover(|s| s.opacity(0.85))
+                    .on_click(move |_, _, cx| {
+                        cx.stop_propagation();
+                        let mut next = SingAlongConfig::current(cx);
+                        next.enabled = value > 0.0;
+                        next.attenuation = value;
+                        SingAlongConfig::set(next, cx);
+                        session::toast(format!("Sing-along: {label}"), cx);
+                        let _ = page_b.update(cx, |_, cx| cx.notify());
+                    })
+                    .child(UiText::new(label).role(Role::LabelSmall).color(ink))
+            };
+            let band_bg = if sing.vocal_band_only {
+                cx.theme().primary.opacity(0.18)
+            } else {
+                cx.theme().on_surface.opacity(0.08)
+            };
+            let band_ink = if sing.vocal_band_only {
+                cx.theme().primary
+            } else {
+                cx.theme().on_surface
+            };
+            let band_btn = div()
+                .id("qol-singalong-band")
+                .cursor_pointer()
+                .px(px(8.))
+                .py(px(5.))
+                .rounded(px(8.))
+                .bg(band_bg)
+                .hover(|s| s.opacity(0.85))
+                .on_click(move |_, _, cx| {
+                    cx.stop_propagation();
+                    let mut next = SingAlongConfig::current(cx);
+                    next.vocal_band_only = !next.vocal_band_only;
+                    SingAlongConfig::set(next, cx);
+                    let _ = page_v.update(cx, |_, cx| cx.notify());
+                })
+                .child(UiText::new("Vocal band").role(Role::LabelSmall).color(band_ink));
+            let state_label = if sing.enabled {
+                format!(
+                    "{:.0}% center attenuation{}",
+                    sing.attenuation * 100.,
+                    if sing.vocal_band_only {
+                        " · 220 Hz–4.2 kHz"
+                    } else {
+                        " · full band"
+                    }
+                )
+            } else {
+                "Off (mid-side DSP ready for PCM audio hook)".to_string()
+            };
+            let toggle_btn = div()
+                .id("qol-singalong-toggle")
+                .cursor_pointer()
+                .px(px(8.))
+                .py(px(5.))
+                .rounded(px(8.))
+                .bg(if sing.enabled {
+                    cx.theme().primary
+                } else {
+                    cx.theme().on_surface.opacity(0.08)
+                })
+                .hover(|s| s.opacity(0.85))
+                .on_click(move |_, _, cx| {
+                    cx.stop_propagation();
+                    let mut next = SingAlongConfig::current(cx);
+                    next.enabled = !next.enabled;
+                    SingAlongConfig::set(next, cx);
+                    let _ = page_s.update(cx, |_, cx| cx.notify());
+                })
+                .child(
+                    UiText::new(if sing.enabled { "On" } else { "Off" })
+                        .role(Role::LabelSmall)
+                        .color(if sing.enabled {
+                            cx.theme().on_primary
+                        } else {
+                            cx.theme().on_surface
+                        }),
+                );
+            SettingItem::new("qol-singalong", "Sing-along vocal dial", state_label)
+                .small_subtitle()
+                .trailing(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(5.))
+                        .child(toggle_btn)
+                        .child(step_btn("qol-sing-35", "35%", 0.35))
+                        .child(step_btn("qol-sing-65", "65%", 0.65))
+                        .child(step_btn("qol-sing-100", "100%", 1.0))
+                        .child(band_btn),
+                )
         })
 }

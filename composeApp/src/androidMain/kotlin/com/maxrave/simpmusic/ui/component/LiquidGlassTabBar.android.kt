@@ -266,10 +266,17 @@ fun LiquidGlassTabBar(
                                             20f.dp.toPx()
                                     ) * LiquidGlassLook.blurFactor,
                                 )
-                                lens(10f.dp.toPx() * progress, 14f.dp.toPx() * progress, chromaticAberration = true)
+                                val iorScale = ((LiquidGlassConfig.ior - 1.0f) / 0.5f).coerceIn(0.25f, 2.6f)
+                                val bevelH = LiquidGlassConfig.bevelWidth.coerceIn(0.4f, 2.2f)
+                                val bevelD = (LiquidGlassConfig.bevelDepth * iorScale).coerceIn(0.3f, 2.2f)
+                                lens(
+                                    10f.dp.toPx() * bevelH * (0.28f + 0.72f * progress),
+                                    14f.dp.toPx() * bevelD * (0.28f + 0.72f * progress),
+                                    chromaticAberration = LiquidGlassConfig.dispersion > 0.05f,
+                                )
                             },
-                            highlight = { Highlight.Default.copy(alpha = 0.6f) },
-                            shadow = { Shadow(radius = 4f.dp, alpha = 0.4f) },
+                            highlight = { Highlight.Default.copy(alpha = (0.55f * LiquidGlassConfig.specular).coerceIn(0.15f, 1f)) },
+                            shadow = { Shadow(radius = 4f.dp + 4f.dp * LiquidGlassConfig.shadowStrength, alpha = (0.2f + 0.55f * LiquidGlassConfig.shadowStrength).coerceIn(0.1f, 0.7f)) },
                             innerShadow = {
                                 val progress = dampedDrag.pressProgress
                                 InnerShadow(radius = 8f.dp * progress, alpha = progress)
@@ -280,6 +287,14 @@ fun LiquidGlassTabBar(
                                 val velocity = dampedDrag.velocity / 10f
                                 scaleX /= 1f - (velocity * 0.75f).fastCoerceIn(-0.2f, 0.2f)
                                 scaleY *= 1f - (velocity * 0.25f).fastCoerceIn(-0.2f, 0.2f)
+                                val maxTilt = LiquidGlassConfig.tiltDegrees.coerceIn(0f, 10f)
+                                val p = dampedDrag.pressProgress
+                                if (p > 0.001f && maxTilt > 0f) {
+                                    cameraDistance = 12f * density
+                                    rotationY = (velocity * maxTilt * 1.4f * p).fastCoerceIn(-maxTilt, maxTilt)
+                                } else {
+                                    rotationY = 0f
+                                }
                             },
                             onDrawSurface = {
                                 // Active pill sits a touch above the bar. Dark theme: "đục đen" (black veil that
@@ -291,6 +306,7 @@ fun LiquidGlassTabBar(
                                 // The pill keeps its own black veil, light theme included; drawGlassVeil follows
                                 // the Settings glass look with it like every other glass surface.
                                 drawGlassVeil(isDark, darken, Color.Black)
+                                drawLiquidGlassRimOverlay()
                             },
                         ).width(tabWidth)
                         .height(BlobHeight),
