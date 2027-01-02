@@ -211,6 +211,8 @@ pub fn set_sing_along(
 pub struct SingAlongStatus {
     pub model: String,
     pub installed: bool,
+    #[serde(default)]
+    pub installed_models: Vec<String>,
     pub downloading: bool,
     pub progress: i32,
     pub separating: bool,

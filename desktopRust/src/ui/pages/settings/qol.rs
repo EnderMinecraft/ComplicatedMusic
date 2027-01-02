@@ -603,24 +603,30 @@ pub fn qol(rows: &Rows, cx: &App) -> SettingGroup {
         })
         .row({
             let scheme = &Theme::current(cx).scheme;
+            let sing = SingAlongConfig::current(cx);
             let btn_bg = scheme.surface_container_highest;
             let btn_ink = scheme.on_surface;
+            let target_model = match sing.model {
+                SingAlongModel::Legacy => SingAlongModel::MdxNet,
+                other => other,
+            };
+            let dl_label = format!("Download {}", target_model.label());
             let dl_btn = div()
-                .id("qol-sing-download-mdx")
+                .id("qol-sing-download-model")
                 .cursor_pointer()
                 .px(px(10.))
                 .py(px(5.))
                 .rounded(px(8.))
                 .bg(scheme.primary_container)
                 .hover(|s| s.opacity(0.85))
-                .on_click(|_, _, cx| {
+                .on_click(move |_, _, cx| {
                     cx.stop_propagation();
                     let Some(client) = session::client(cx) else {
                         return;
                     };
                     let answer = api::settings::download_sing_along_model(
                         &client.patient(),
-                        SingAlongModel::MdxNet.id(),
+                        target_model.id(),
                     );
                     cx.spawn(async move |cx| {
                         let answer = answer.await;
@@ -628,23 +634,23 @@ pub fn qol(rows: &Rows, cx: &App) -> SettingGroup {
                             let msg = match answer {
                                 Ok(status) => {
                                     if let Some(err) = status.error {
-                                        format!("MDX-Net error: {err}")
+                                        format!("{} error: {err}", target_model.label())
                                     } else if status.installed {
                                         format!("{} ready ({} MB)", status.model_file, status.model_size_mb)
                                     } else if status.downloading {
                                         format!("Downloading {} ({}%)…", status.model_file, status.progress)
                                     } else {
-                                        "MDX-Net download requested".to_string()
+                                        format!("{} download requested", target_model.label())
                                     }
                                 }
-                                Err(err) => format!("MDX-Net download failed: {err}"),
+                                Err(err) => format!("{} download failed: {err}", target_model.label()),
                             };
                             session::toast(msg, cx);
                         });
                     })
                     .detach();
                 })
-                .child(UiText::new("Download MDX-Net").role(Role::LabelSmall).color(scheme.on_primary_container));
+                .child(UiText::new(dl_label).role(Role::LabelSmall).color(scheme.on_primary_container));
             let status_btn = div()
                 .id("qol-sing-check-status")
                 .cursor_pointer()
@@ -678,7 +684,7 @@ pub fn qol(rows: &Rows, cx: &App) -> SettingGroup {
                                     } else if status.downloading {
                                         format!("Downloading {} ({}%) · {ff}", status.model_file, status.progress)
                                     } else if status.installed {
-                                        format!("{} installed · {ff}", status.model_file)
+                                        format!("{} installed (packs: {}) · {ff}", status.model_file, if status.installed_models.is_empty() { "none".to_string() } else { status.installed_models.join(", ") })
                                     } else {
                                         format!("{} not installed (~{} MB) · {ff}", status.model_file, status.model_size_mb)
                                     }
@@ -768,8 +774,8 @@ pub fn qol(rows: &Rows, cx: &App) -> SettingGroup {
                 .child(UiText::new("Separate track").role(Role::LabelSmall).color(scheme.on_primary));
             SettingItem::new(
                 "qol-singalong-onnx",
-                "Desktop AI runtime (ONNX MDX-Net)",
-                "Download model + ffmpeg once, then click Separate track to auto-swap into mpv",
+                "Desktop AI runtime (ONNX)",
+                "Select Open-Unmix (36 MB), MDX-Net (64 MB), or HTDemucs (166 MB) above, download it, then click Separate track",
             )
             .small_subtitle()
             .trailing(

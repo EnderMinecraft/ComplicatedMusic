@@ -140,7 +140,7 @@ internal fun Route.settingsRoutes(
             audio.refreshEffects()
         }
         get("/sing-along/status") {
-            call.respondJson(SingAlongOnnxService.status())
+            call.respondJson(SingAlongOnnxService.status(call.request.queryParameters["model"]))
         }
         post("/sing-along/download") {
             val body = call.receiveText().trim()
@@ -165,7 +165,7 @@ internal fun Route.settingsRoutes(
                 throw HttpFailure(HttpStatusCode.Conflict, "No active track URL loaded in mpv yet. Play a song first.")
             }
             SingAlongControl.enabled = true
-            SingAlongControl.model = SingAlongModel.MDX_NET
+            if (SingAlongControl.model == SingAlongModel.LEGACY) SingAlongControl.model = SingAlongModel.MDX_NET
             SingAlongOnnxService.onStemReady = { stemPath ->
                 audio.applySingAlongStem(stemPath)
             }

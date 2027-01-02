@@ -82,7 +82,7 @@ internal class SettingsAudio(
         if (player is MpvPlayerAdapter) {
             val targetStem =
                 SingAlongControl.activeStemPath?.takeIf {
-                    SingAlongControl.enabled && SingAlongControl.model == SingAlongModel.MDX_NET
+                    SingAlongControl.enabled && SingAlongControl.model != SingAlongModel.LEGACY
                 }
             player.applySingAlongStem(targetStem)
         }
@@ -93,7 +93,7 @@ internal class SettingsAudio(
         if (player is MpvPlayerAdapter) {
             val target =
                 stemPath?.takeIf {
-                    SingAlongControl.enabled && SingAlongControl.model == SingAlongModel.MDX_NET
+                    SingAlongControl.enabled && SingAlongControl.model != SingAlongModel.LEGACY
                 }
             player.applySingAlongStem(target)
         }
