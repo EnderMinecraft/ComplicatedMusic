@@ -350,21 +350,22 @@ pub fn qol(rows: &Rows, cx: &App) -> SettingGroup {
                     .child(copy_json),
             )
         })
-        .item({
+        .row({
+            let scheme = &Theme::current(cx).scheme;
             let sing = SingAlongConfig::current(cx);
             let page_s = rows.page.clone();
             let page_v = rows.page.clone();
             let step_btn = |id: &'static str, label: &'static str, value: f32| {
                 let active = sing.enabled && (sing.attenuation - value).abs() < 0.05;
                 let bg = if active {
-                    cx.theme().primary
+                    scheme.primary
                 } else {
-                    cx.theme().on_surface.opacity(0.08)
+                    scheme.on_surface.opacity(0.08)
                 };
                 let ink = if active {
-                    cx.theme().on_primary
+                    scheme.on_primary
                 } else {
-                    cx.theme().on_surface
+                    scheme.on_surface
                 };
                 let page_b = rows.page.clone();
                 div()
@@ -387,14 +388,14 @@ pub fn qol(rows: &Rows, cx: &App) -> SettingGroup {
                     .child(UiText::new(label).role(Role::LabelSmall).color(ink))
             };
             let band_bg = if sing.vocal_band_only {
-                cx.theme().primary.opacity(0.18)
+                scheme.primary.opacity(0.18)
             } else {
-                cx.theme().on_surface.opacity(0.08)
+                scheme.on_surface.opacity(0.08)
             };
             let band_ink = if sing.vocal_band_only {
-                cx.theme().primary
+                scheme.primary
             } else {
-                cx.theme().on_surface
+                scheme.on_surface
             };
             let band_btn = div()
                 .id("qol-singalong-band")
@@ -432,9 +433,9 @@ pub fn qol(rows: &Rows, cx: &App) -> SettingGroup {
                 .py(px(5.))
                 .rounded(px(8.))
                 .bg(if sing.enabled {
-                    cx.theme().primary
+                    scheme.primary
                 } else {
-                    cx.theme().on_surface.opacity(0.08)
+                    scheme.on_surface.opacity(0.08)
                 })
                 .hover(|s| s.opacity(0.85))
                 .on_click(move |_, _, cx| {
@@ -448,9 +449,9 @@ pub fn qol(rows: &Rows, cx: &App) -> SettingGroup {
                     UiText::new(if sing.enabled { "On" } else { "Off" })
                         .role(Role::LabelSmall)
                         .color(if sing.enabled {
-                            cx.theme().on_primary
+                            scheme.on_primary
                         } else {
-                            cx.theme().on_surface
+                            scheme.on_surface
                         }),
                 );
             SettingItem::new("qol-singalong", "Sing-along vocal dial", state_label)
