@@ -153,7 +153,30 @@ internal object SingAlongOnnxService {
         return File(binDir(), if (isWin) "ffmpeg.exe" else "ffmpeg")
     }
 
-    fun modelFile(): File = File(modelsDir(), MODEL_FILENAME)
+    private fun msixCandidateRoots(): List<File> {
+        val os = System.getProperty("os.name").orEmpty().lowercase()
+        if (!os.contains("win")) return emptyList()
+        val localAppData = System.getenv("LOCALAPPDATA")?.takeIf { it.isNotBlank() }?.let(::File)
+            ?: File(System.getProperty("user.home"), "AppData/Local")
+        val packages = File(localAppData, "Packages")
+        val matched = packages.listFiles { f ->
+            f.isDirectory && f.name.startsWith("ComplicatedMusic_", ignoreCase = true)
+        }.orEmpty()
+        return matched.map { File(it, "LocalCache/Roaming/ComplicatedMusic") }
+    }
+
+    private fun tempWorkDir(): File =
+        File(System.getProperty("java.io.tmpdir"), "ComplicatedMusic/stems").apply { mkdirs() }
+
+    fun modelFile(): File {
+        val primary = File(modelsDir(), MODEL_FILENAME)
+        if (primary.isFile && primary.length() > 1_000_000L) return primary
+        for (root in msixCandidateRoots()) {
+            val candidate = File(File(root, "models"), MODEL_FILENAME)
+            if (candidate.isFile && candidate.length() > 1_000_000L) return candidate
+        }
+        return primary
+    }
 
     fun isModelInstalled(): Boolean {
         val file = modelFile()
@@ -162,8 +185,10 @@ internal object SingAlongOnnxService {
 
     private fun resolveFfmpegExecutable(): String? {
         if (ffmpegChecked) return cachedFfmpegPath
-        val managed = managedFfmpegFile()
-        if (managed.isFile && managed.length() > 100_000L) {
+        val managedCandidates =
+            listOf(managedFfmpegFile()) + msixCandidateRoots().map { File(File(it, "bin"), managedFfmpegFile().name) }
+        val managed = managedCandidates.firstOrNull { it.isFile && it.length() > 100_000L }
+        if (managed != null) {
             cachedFfmpegPath = managed.absolutePath
             cachedFfmpegSource = "managed"
             ffmpegChecked = true
@@ -391,7 +416,7 @@ internal object SingAlongOnnxService {
                         check(isFfmpegAvailable()) {
                             "ffmpeg not found on PATH; install ffmpeg to decode non-WAV audio for MDX-Net."
                         }
-                        val decoded = File(stemsDir(), "${sha256Short(keySource)}_in.wav")
+                        val decoded = File(tempWorkDir(), "${sha256Short(keySource)}_in.wav")
                         tempInputWav = decoded
                         decodeToWav(source, decoded)
                         decoded
@@ -421,6 +446,7 @@ internal object SingAlongOnnxService {
     }
 
     private fun decodeToWav(source: String, dest: File) {
+        dest.parentFile?.mkdirs()
         val ffmpegBin = checkNotNull(resolveFfmpegExecutable()) {
             "ffmpeg is not installed. Click Install ffmpeg in Settings → QoL."
         }
@@ -466,148 +492,191 @@ internal object SingAlongOnnxService {
         return session
     }
 
+    /**
+     * Chunk-streaming MDX-Net STFT -> ONNX Runtime -> overlap-add iSTFT pipeline.
+     *
+     * Keeps only one `DIM_T = 256` frame chunk of STFT data in memory at a time (~30 MB working set)
+     * instead of allocating full-song spectrograms (~1.3+ GB for a 4-minute track).
+     */
     private fun runMdxNet(left: FloatArray, right: FloatArray): Pair<FloatArray, FloatArray> {
         val nSamples = min(left.size, right.size)
         val pad = N_FFT / 2
         val paddedLen = nSamples + 2 * pad
-        val padL = FloatArray(paddedLen)
-        val padR = FloatArray(paddedLen)
-        System.arraycopy(left, 0, padL, pad, nSamples)
-        System.arraycopy(right, 0, padR, pad, nSamples)
-
         val nFrames = ((paddedLen - N_FFT) / HOP_LENGTH) + 1
+
         val window = FloatArray(N_FFT) { i ->
             (0.5 * (1.0 - cos(2.0 * PI * i / N_FFT))).toFloat()
         }
-        val fft = MixedRadix7680Fft()
-
-        val chunkStep = DIM_T / 2 // 50% overlap between chunks
-        val nChunks = ((nFrames - 1) / chunkStep) + 1
-
-        // Allocate STFT buffers for left & right (real + imag)
-        val specLR = Array(nFrames) { FloatArray(N_BINS) }
-        val specLI = Array(nFrames) { FloatArray(N_BINS) }
-        val specRR = Array(nFrames) { FloatArray(N_BINS) }
-        val specRI = Array(nFrames) { FloatArray(N_BINS) }
-
-        val workRe = FloatArray(N_FFT)
-        val workIm = FloatArray(N_FFT)
-        for (f in 0 until nFrames) {
-            val offset = f * HOP_LENGTH
-            for (i in 0 until N_FFT) {
-                workRe[i] = padL[offset + i] * window[i]
-                workIm[i] = 0f
-            }
-            fft.forward(workRe, workIm)
-            System.arraycopy(workRe, 0, specLR[f], 0, N_BINS)
-            System.arraycopy(workIm, 0, specLI[f], 0, N_BINS)
-
-            for (i in 0 until N_FFT) {
-                workRe[i] = padR[offset + i] * window[i]
-                workIm[i] = 0f
-            }
-            fft.forward(workRe, workIm)
-            System.arraycopy(workRe, 0, specRR[f], 0, N_BINS)
-            System.arraycopy(workIm, 0, specRI[f], 0, N_BINS)
+        val chunkWin = FloatArray(DIM_T) { t ->
+            (0.5 * (1.0 - cos(2.0 * PI * (t + 0.5) / DIM_T))).toFloat()
         }
-
-        // Accumulators for overlapped chunk outputs (bins 0 until DIM_F)
-        val outLR = Array(nFrames) { FloatArray(N_BINS) }
-        val outLI = Array(nFrames) { FloatArray(N_BINS) }
-        val outRR = Array(nFrames) { FloatArray(N_BINS) }
-        val outRI = Array(nFrames) { FloatArray(N_BINS) }
-        val frameWeight = FloatArray(nFrames)
+        val fft = MixedRadix7680Fft()
 
         val env = OrtEnvironment.getEnvironment()
         val session = getOrCreateSession()
         val inputName = session.inputNames.first()
         val chunkShape = longArrayOf(1L, 4L, DIM_F.toLong(), DIM_T.toLong())
-        val inputBuf = FloatArray(4 * DIM_F * DIM_T)
-        val chunkWin = FloatArray(DIM_T) { t ->
-            (0.5 * (1.0 - cos(2.0 * PI * (t + 0.5) / DIM_T))).toFloat()
+        val cStride = DIM_F * DIM_T
+
+        // Reusable single-chunk buffers (constant memory regardless of song length)
+        val inputBuf = FloatArray(4 * cStride)
+        val tailLR = Array(DIM_T) { FloatArray(N_BINS - DIM_F) }
+        val tailLI = Array(DIM_T) { FloatArray(N_BINS - DIM_F) }
+        val tailRR = Array(DIM_T) { FloatArray(N_BINS - DIM_F) }
+        val tailRI = Array(DIM_T) { FloatArray(N_BINS - DIM_F) }
+        val workRe = FloatArray(N_FFT)
+        val workIm = FloatArray(N_FFT)
+        val frameOutRe = FloatArray(DIM_F)
+        val frameOutIm = FloatArray(DIM_F)
+
+        val outL = FloatArray(nSamples)
+        val outR = FloatArray(nSamples)
+        val winNorm = FloatArray(nSamples)
+
+        val chunkStep = DIM_T / 2 // 50% overlap between chunks
+        val nChunks = ((nFrames - 1) / chunkStep) + 1
+
+        fun sampleAt(arr: FloatArray, paddedIdx: Int): Float {
+            val orig = paddedIdx - pad
+            return if (orig in 0 until nSamples) arr[orig] else 0f
         }
 
-        val cStride = DIM_F * DIM_T
         for (chunkIdx in 0 until nChunks) {
-            val start = chunkIdx * chunkStep
+            val startFrame = chunkIdx * chunkStep
             inputBuf.fill(0f)
+
+            // 1. Forward STFT for only this chunk's frames
             for (t in 0 until DIM_T) {
-                val frame = start + t
+                val frame = startFrame + t
                 if (frame >= nFrames) break
-                val lr = specLR[frame]
-                val li = specLI[frame]
-                val rr = specRR[frame]
-                val ri = specRI[frame]
+                val offset = frame * HOP_LENGTH
+
+                for (i in 0 until N_FFT) {
+                    workRe[i] = sampleAt(left, offset + i) * window[i]
+                    workIm[i] = 0f
+                }
+                fft.forward(workRe, workIm)
                 for (b in 0 until DIM_F) {
                     val idx = b * DIM_T + t
-                    inputBuf[idx] = lr[b]
-                    inputBuf[cStride + idx] = li[b]
-                    inputBuf[2 * cStride + idx] = rr[b]
-                    inputBuf[3 * cStride + idx] = ri[b]
+                    inputBuf[idx] = workRe[b]
+                    inputBuf[cStride + idx] = workIm[b]
+                }
+                val tLR = tailLR[t]
+                val tLI = tailLI[t]
+                for (b in DIM_F until N_BINS) {
+                    val k = b - DIM_F
+                    tLR[k] = workRe[b]
+                    tLI[k] = workIm[b]
+                }
+
+                for (i in 0 until N_FFT) {
+                    workRe[i] = sampleAt(right, offset + i) * window[i]
+                    workIm[i] = 0f
+                }
+                fft.forward(workRe, workIm)
+                for (b in 0 until DIM_F) {
+                    val idx = b * DIM_T + t
+                    inputBuf[2 * cStride + idx] = workRe[b]
+                    inputBuf[3 * cStride + idx] = workIm[b]
+                }
+                val tRR = tailRR[t]
+                val tRI = tailRI[t]
+                for (b in DIM_F until N_BINS) {
+                    val k = b - DIM_F
+                    tRR[k] = workRe[b]
+                    tRI[k] = workIm[b]
                 }
             }
 
-            val tensor = OnnxTensor.createTensor(env, FloatBuffer.wrap(inputBuf), chunkShape)
-            tensor.use { inTensor ->
+            // 2. Run ONNX Runtime inference on this chunk
+            OnnxTensor.createTensor(env, FloatBuffer.wrap(inputBuf), chunkShape).use { inTensor ->
                 session.run(mapOf(inputName to inTensor)).use { results ->
-                    val outTensor = results[0] as OnnxTensor
-                    val outFloats = outTensor.floatBuffer
+                    val outFloats = (results[0] as OnnxTensor).floatBuffer
+
+                    // 3. Inverse STFT and overlap-add directly into outL / outR
                     for (t in 0 until DIM_T) {
-                        val frame = start + t
+                        val frame = startFrame + t
                         if (frame >= nFrames) break
-                        val w = chunkWin[t]
-                        val oLR = outLR[frame]
-                        val oLI = outLI[frame]
-                        val oRR = outRR[frame]
-                        val oRI = outRI[frame]
+                        val cw = chunkWin[t]
+                        val offset = frame * HOP_LENGTH
+
+                        // Left channel
                         for (b in 0 until DIM_F) {
                             val idx = b * DIM_T + t
-                            oLR[b] += outFloats.get(idx) * w
-                            oLI[b] += outFloats.get(cStride + idx) * w
-                            oRR[b] += outFloats.get(2 * cStride + idx) * w
-                            oRI[b] += outFloats.get(3 * cStride + idx) * w
+                            frameOutRe[b] = outFloats.get(idx)
+                            frameOutIm[b] = outFloats.get(cStride + idx)
                         }
-                        frameWeight[frame] += w
+                        fillHermitianChunk(frameOutRe, frameOutIm, tailLR[t], tailLI[t], COMPENSATION, workRe, workIm)
+                        fft.inverse(workRe, workIm)
+                        for (i in 0 until N_FFT) {
+                            val orig = offset + i - pad
+                            if (orig in 0 until nSamples) {
+                                val w = window[i] * cw
+                                outL[orig] += workRe[i] * w
+                                winNorm[orig] += window[i] * w
+                            }
+                        }
+
+                        // Right channel
+                        for (b in 0 until DIM_F) {
+                            val idx = b * DIM_T + t
+                            frameOutRe[b] = outFloats.get(2 * cStride + idx)
+                            frameOutIm[b] = outFloats.get(3 * cStride + idx)
+                        }
+                        fillHermitianChunk(frameOutRe, frameOutIm, tailRR[t], tailRI[t], COMPENSATION, workRe, workIm)
+                        fft.inverse(workRe, workIm)
+                        for (i in 0 until N_FFT) {
+                            val orig = offset + i - pad
+                            if (orig in 0 until nSamples) {
+                                outR[orig] += workRe[i] * window[i] * cw
+                            }
+                        }
                     }
                 }
             }
             separationProgress.set((((chunkIdx + 1) * 95) / nChunks).coerceIn(1, 95))
         }
 
-        // Normalize overlap weights & keep original high-frequency tail above DIM_F
-        val outPadL = FloatArray(paddedLen)
-        val outPadR = FloatArray(paddedLen)
-        val winNorm = FloatArray(paddedLen)
-        for (f in 0 until nFrames) {
-            val invW = if (frameWeight[f] > 1e-6f) COMPENSATION / frameWeight[f] else 0f
-            val offset = f * HOP_LENGTH
-
-            // Left channel inverse FFT
-            fillHermitian(outLR[f], outLI[f], specLR[f], specLI[f], invW, workRe, workIm)
-            fft.inverse(workRe, workIm)
-            for (i in 0 until N_FFT) {
-                val w = window[i]
-                outPadL[offset + i] += workRe[i] * w
-                winNorm[offset + i] += w * w
-            }
-
-            // Right channel inverse FFT
-            fillHermitian(outRR[f], outRI[f], specRR[f], specRI[f], invW, workRe, workIm)
-            fft.inverse(workRe, workIm)
-            for (i in 0 until N_FFT) {
-                outPadR[offset + i] += workRe[i] * window[i]
-            }
-        }
-
-        val outL = FloatArray(nSamples)
-        val outR = FloatArray(nSamples)
         for (i in 0 until nSamples) {
-            val norm = winNorm[pad + i]
+            val norm = winNorm[i]
             val inv = if (norm > 1e-6f) 1f / norm else 1f
-            outL[i] = (outPadL[pad + i] * inv).coerceIn(-1f, 1f)
-            outR[i] = (outPadR[pad + i] * inv).coerceIn(-1f, 1f)
+            outL[i] = (outL[i] * inv).coerceIn(-1f, 1f)
+            outR[i] = (outR[i] * inv).coerceIn(-1f, 1f)
         }
         return outL to outR
+    }
+
+    private fun fillHermitianChunk(
+        outRe: FloatArray,
+        outIm: FloatArray,
+        tailRe: FloatArray,
+        tailIm: FloatArray,
+        scale: Float,
+        re: FloatArray,
+        im: FloatArray,
+    ) {
+        re[0] = outRe[0] * scale
+        im[0] = 0f
+        for (b in 1 until DIM_F) {
+            val r = outRe[b] * scale
+            val imVal = outIm[b] * scale
+            re[b] = r
+            im[b] = imVal
+            re[N_FFT - b] = r
+            im[N_FFT - b] = -imVal
+        }
+        for (b in DIM_F until N_BINS - 1) {
+            val k = b - DIM_F
+            val r = tailRe[k]
+            val imVal = tailIm[k]
+            re[b] = r
+            im[b] = imVal
+            re[N_FFT - b] = r
+            im[N_FFT - b] = -imVal
+        }
+        val last = N_BINS - 1 - DIM_F
+        re[N_BINS - 1] = tailRe[last]
+        im[N_BINS - 1] = 0f
     }
 
     private fun fillHermitian(
