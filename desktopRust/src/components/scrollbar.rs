@@ -286,7 +286,6 @@ impl RenderOnce for Scrollbar {
                             return;
                         }
                         wheel_state.set(wheel_state.get() + dy);
-                        window.request_animation_frame();
                         cx.notify(view);
                     });
                 }
