@@ -290,7 +290,7 @@ fun LiquidGlassTabBar(
                                 val maxTilt = LiquidGlassConfig.tiltDegrees.coerceIn(0f, 10f)
                                 val p = dampedDrag.pressProgress
                                 if (p > 0.001f && maxTilt > 0f) {
-                                    cameraDistance = 12f * density
+                                    cameraDistance = 12f * this.density
                                     rotationY = (velocity * maxTilt * 1.4f * p).fastCoerceIn(-maxTilt, maxTilt)
                                 } else {
                                     rotationY = 0f
